@@ -85,6 +85,8 @@ Get-Item -Force -LiteralPath "$env:SystemDrive\hiberfil.sys"
 | **Windows** | 在 WBSM 中打开 **远程运维 → 启用**，确认管理员授权，一键配置 OpenSSH Server 和专用普通账号。离线版可使用随附安装包。启用后点击 **复制 AI 接入信息**，交给开发机上的 Codex 或 Claude Code。 |
 | **Linux / macOS** | 直接使用目标机已启用的 SSH/SFTP，默认端口为 **22**。无需安装 WBSM 或额外适配。目标机使用自定义端口时，按实际端口连接。 |
 
+SSH 和 SFTP 默认共用 TCP 22 端口。OpenSSH 运行时，可在「远程运维 → 修改端口」修改。WBSM 会重启服务并验证新端口监听，失败时回滚。「复制 AI 接入信息」会带上生效的端口。当前窗口生成或修改过密码时，也会一并复制密码，请按凭据处理剪贴板内容。没有可复制的密码时，「复制密码」会提示先设置或随机生成。窗口同时显示内置 OpenSSH 离线包版本，并提供「加速下载」和「官方下载」入口。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。

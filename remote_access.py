@@ -7,12 +7,14 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import socket
 import subprocess
 import tempfile
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+import webbrowser
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import winreg
 
 
@@ -54,14 +56,21 @@ def _service_status():
         api.CloseServiceHandle(manager)
 
 
+def _bundled_installer():
+    installers = list((Path(__file__).resolve().parent / "openssh-installer").glob("*.msi"))
+    return installers[0] if len(installers) == 1 else None
+
+
 def _configure(request):
     root = Path(__file__).resolve().parent
-    installers = list((root / "openssh-installer").glob("*.msi"))
-    request["installer"] = str(installers[0]) if len(installers) == 1 else ""
+    installer = _bundled_installer()
+    request["installer"] = str(installer) if installer else ""
     with tempfile.TemporaryDirectory(prefix="wbsm-ssh-") as directory:
         request_file = Path(directory) / "request.json"
         result_file = Path(directory) / "result.json"
         request_file.write_text(json.dumps(request), encoding="utf-8")
+        # Keep the response file owned by the unelevated caller.
+        result_file.touch(exist_ok=False)
         command = (
             f"& {_literal(root / 'remote_access.ps1')} "
             f"-RequestPath {_literal(request_file)} -ResultPath {_literal(result_file)}"
@@ -78,8 +87,9 @@ def _configure(request):
             capture_output=True,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-        if result_file.exists():
-            return json.loads(result_file.read_text(encoding="utf-8-sig"))
+        result = result_file.read_text(encoding="utf-8-sig").strip()
+        if result:
+            return json.loads(result)
         return {"error": f"Administrator setup did not return a result ({process.returncode})."}
 
 
@@ -141,8 +151,8 @@ def show_remote_access(parent):
     dialog.transient(parent)
     dialog.columnconfigure(0, weight=1)
     output = tk.Text(dialog, height=11, width=74, wrap="word", state="disabled")
-    output.grid(row=6, column=0, sticky="nsew", padx=8, pady=8)
-    dialog.rowconfigure(6, weight=1)
+    output.grid(row=7, column=0, sticky="nsew", padx=8, pady=8)
+    dialog.rowconfigure(7, weight=1)
     results = queue.Queue()
     connection = {}
     current_password = None
@@ -150,6 +160,8 @@ def show_remote_access(parent):
     saved_startup = start_with_app.get()
     current_service_status = "Unknown"
     service_status = tk.StringVar(master=dialog, value="正在查看服务 / Checking service")
+
+    port_status = tk.StringVar(master=dialog, value="SSH/SFTP: —")
 
     def display_service_status(status):
         nonlocal current_service_status
@@ -173,8 +185,22 @@ def show_remote_access(parent):
             dialog.clipboard_clear()
             dialog.clipboard_append(value)
 
+    def copy_current_password():
+        if current_password:
+            copy_text(current_password)
+            return
+        messagebox.showinfo(
+            dialog.title(),
+            "当前窗口没有可复制的密码，请点击「修改密码」设置或随机生成。\n"
+            "No password is available in this window. Choose Password to set or generate one.",
+            parent=dialog,
+        )
+
     def copy_connection():
-        copy_text(json.dumps(_connection_handoff(connection), ensure_ascii=False, indent=2))
+        handoff = _connection_handoff(connection)
+        if current_password:
+            handoff["password"] = current_password
+        copy_text(json.dumps(handoff, ensure_ascii=False, indent=2))
 
     def copy_ssh_command():
         copy_text(_connection_handoff(connection)["sshCommands"][0])
@@ -242,10 +268,15 @@ def show_remote_access(parent):
             if password:
                 details += f"\n\n新密码 / New password: {password}"
             show_result(details)
+        ports = connection.get("ports") or []
+        port_status.set("SSH/SFTP: " + (", ".join(map(str, ports)) if ports else "22 (default)" if status == "Missing" else "—"))
+        change_port.state(["!disabled"] if status == "Running" and len(ports) == 1 else ["disabled"])
+        if action == "port" and result.get("error"):
+            messagebox.showerror(dialog.title(), result["error"], parent=dialog)
         copy_button.state(["!disabled"] if connection else ["disabled"])
         copy_ssh.state(["!disabled"] if connection else ["disabled"])
         copy_account.state(["!disabled"] if connection.get("account") else ["disabled"])
-        copy_password.state(["!disabled"] if current_password else ["disabled"])
+        copy_password.state(["!disabled"])
         enable.state(["!disabled"])
         disable.state(["!disabled"])
         change_account.state(["!disabled"])
@@ -264,7 +295,7 @@ def show_remote_access(parent):
             enable, disable, change_account, change_password, import_key,
             copy_button, copy_account, copy_password, copy_ssh, startup,
             start_service, stop_service, restart_service, refresh_service,
-            uninstall_ssh,
+            uninstall_ssh, change_port,
         ):
             control.state(["disabled"])
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
@@ -294,6 +325,23 @@ def show_remote_access(parent):
         ):
             return
         start(action)
+
+    def edit_port():
+        ports = connection.get("ports") or []
+        if len(ports) != 1:
+            return
+        port = simpledialog.askinteger(
+            "SSH/SFTP", "输入共用端口 / Enter the shared port (1–65535)",
+            parent=dialog, initialvalue=ports[0], minvalue=1, maxvalue=65535,
+        )
+        if port is None or port == ports[0]:
+            return
+        if messagebox.askokcancel(
+            "SSH/SFTP", "修改端口会重启整台机器的 OpenSSH 服务并可能断开现有连接。\n"
+            "Changing the port restarts OpenSSH for this machine and may disconnect existing sessions.",
+            parent=dialog, default=messagebox.CANCEL,
+        ):
+            start("port", port=port, previousPort=ports[0])
 
     def change_startup():
         if current_service_status == "Missing":
@@ -397,7 +445,7 @@ def show_remote_access(parent):
         copy_bar, text="复制账号 / Copy Account", command=lambda: copy_text(connection.get("account")),
     )
     copy_password = ttk.Button(
-        copy_bar, text="复制密码 / Copy Password", command=lambda: copy_text(current_password),
+        copy_bar, text="复制密码 / Copy Password", command=copy_current_password,
     )
     copy_ssh = ttk.Button(copy_bar, text="复制 SSH 命令 / Copy SSH", command=copy_ssh_command)
     copy_button = ttk.Button(copy_bar, text="复制 AI 接入信息 / Copy AI Connection", command=copy_connection)
@@ -415,10 +463,31 @@ def show_remote_access(parent):
     service_bar = ttk.Frame(dialog)
     service_bar.grid(row=2, column=0, sticky="ew", padx=8, pady=(6, 0))
     ttk.Label(service_bar, textvariable=service_status).pack(side="left", padx=(0, 8))
+    package_bar = ttk.Frame(dialog)
+    package_bar.grid(row=6, column=0, sticky="w", padx=8, pady=(0, 6))
+    bundled = _bundled_installer()
+    installer = bundled.name if bundled else ""
+    match = re.search(r"-v([\d.]+)\.msi$", installer, re.IGNORECASE)
+    package_version = match[1] if match else installer or "未内置 / Not bundled"
+    ttk.Label(package_bar, text=f"OpenSSH 内置离线包 / Bundled package: {package_version}").pack(side="left")
+    ttk.Button(
+        package_bar, text="加速下载 / Faster Download",
+        command=lambda: webbrowser.open("https://github.com/shellsec/gh-release-fetch"),
+    ).pack(side="left", padx=6)
+
+    ttk.Button(
+        package_bar, text="官方下载 / Official Downloads",
+        command=lambda: webbrowser.open("https://github.com/PowerShell/Win32-OpenSSH/releases"),
+    ).pack(side="left")
+
     start_service = ttk.Button(service_bar, text="启动服务 / Start", command=lambda: control_service("service-start"))
     stop_service = ttk.Button(service_bar, text="停止服务 / Stop", command=lambda: control_service("service-stop"))
     restart_service = ttk.Button(service_bar, text="重启服务 / Restart", command=lambda: control_service("service-restart"))
     refresh_service = ttk.Button(service_bar, text="刷新 / Refresh", command=lambda: start("status"))
+    ttk.Label(service_bar, textvariable=port_status).pack(side="left", padx=(0, 4))
+    change_port = ttk.Button(service_bar, text="修改端口 / Change Port", command=edit_port)
+    change_port.state(["disabled"])
+    change_port.pack(side="left", padx=(0, 4))
     for button in (start_service, stop_service, restart_service, refresh_service):
         button.pack(side="left", padx=4)
     help_text = ttk.Label(

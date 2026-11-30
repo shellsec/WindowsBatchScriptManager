@@ -23,8 +23,102 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     $output
 }
 
+function Set-SharedPort($Request) {
+    $port = $Request.port
+    if (($port -isnot [int] -and $port -isnot [long]) -or $port -lt 1 -or $port -gt 65535) { throw 'Use a port from 1 to 65535.' }
+    $json = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
+    $saved = $json | ConvertFrom-Json
+    if (-not $saved.enabled) { throw 'Enable remote access first.' }
+    $service = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+    if ($service.State -ne 'Running' -or $service.PathName -notmatch '^\s*"?(.+?sshd\.exe)"?\s*$') {
+        throw 'Start the standard OpenSSH service first, or configure a custom service manually.'
+    }
+    $sshd = [Environment]::ExpandEnvironmentVariables($Matches[1])
+    $config = Join-Path $sshData 'sshd_config'
+    $original = [IO.File]::ReadAllBytes($config)
+    $settings = [IO.File]::ReadAllText($config)
+    $effective = (Invoke-Checked $sshd @('-T', '-f', $config)) -join "`n"
+    $oldPorts = @([regex]::Matches($effective, '(?m)^port (\d+)\r?$') | ForEach-Object { [int]$_.Groups[1].Value })
+    if ($oldPorts.Count -ne 1 -or $oldPorts[0] -ne $Request.previousPort) {
+        throw 'The effective OpenSSH port changed or has multiple values. Review the service configuration before continuing.'
+    }
+    if ($port -eq $oldPorts[0]) { return $saved }
+    if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+        throw "TCP port $port is already in use."
+    }
+    if ($settings -match '(?im)^\s*Include\s') {
+        throw 'Configure ports manually when sshd_config uses Include.'
+    }
+    $directive = '(?im)^[ \t]*Port[ \t]+[^\r\n]*'
+    $candidate = if ($settings -match $directive) {
+        [regex]::Replace($settings, $directive, "Port $port")
+    } else { "Port $port" + [Environment]::NewLine + $settings }
+    $ruleName = 'WBSM-OpenSSH-In-TCP'
+    $rule = Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
+    if ($rule -and $rule.Description -ne $firewallDescription) {
+        $ruleName = 'WBSM-OpenSSH-Managed-Port-In-TCP'
+        $rule = Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
+        if ($rule -and $rule.Description -ne $firewallDescription) {
+            throw 'Both WBSM firewall rule names are in use by another configuration.'
+        }
+    }
+    $filter = if ($rule) { $rule | Get-NetFirewallPortFilter }
+    $oldRulePort = if ($filter) { $filter.LocalPort }
+    $createdRule = $false
+    $changedRule = $false
+    $restartAttempted = $false
+    try {
+        [IO.File]::WriteAllText($config, $candidate)
+        Invoke-Checked $sshd @('-t', '-f', $config) | Out-Null
+        $effective = (Invoke-Checked $sshd @('-T', '-f', $config)) -join "`n"
+        $effectivePorts = @([regex]::Matches($effective, '(?m)^port (\d+)\r?$') | ForEach-Object { [int]$_.Groups[1].Value })
+        if ($effectivePorts.Count -ne 1 -or $effectivePorts[0] -ne $port) { throw 'OpenSSH did not accept a single shared port.' }
+        if ($filter) {
+            $filter | Set-NetFirewallPortFilter -LocalPort $port | Out-Null
+            $changedRule = $true
+        } else {
+            New-NetFirewallRule -Name $ruleName -DisplayName 'WBSM OpenSSH (local subnet)' -Description $firewallDescription `
+                -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -RemoteAddress LocalSubnet -Program $sshd | Out-Null
+            $createdRule = $true
+        }
+        $restartAttempted = $true
+        Restart-Service sshd
+        $listening = $false
+        for ($i = 0; $i -lt 20; $i++) {
+            $service = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+            $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $service.ProcessId -ErrorAction SilentlyContinue)
+            if ($service.State -eq 'Running' -and $listeners.Count -and
+                -not ($listeners | Where-Object LocalPort -ne $port)) { $listening = $true; break }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not $listening) { throw "OpenSSH did not listen exclusively on TCP port $port." }
+        $info = @{}
+        foreach ($property in $saved.PSObject.Properties) { $info[$property.Name] = $property.Value }
+        $info.ports = @($port)
+        Save-ConnectionInfo $info
+        return $info
+    } catch {
+        $failure = $_.Exception.Message
+        $rollbackErrors = @()
+        try { [IO.File]::WriteAllBytes($config, $original) } catch { $rollbackErrors += $_.Exception.Message }
+        try {
+            if ($createdRule) { Remove-NetFirewallRule -Name $ruleName }
+            if ($changedRule) { Get-NetFirewallRule -Name $ruleName | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort $oldRulePort | Out-Null }
+        } catch { $rollbackErrors += $_.Exception.Message }
+        try {
+            if ($restartAttempted) {
+                if ((Get-Service sshd).Status -eq 'Running') { Restart-Service sshd }
+                else { Start-Service sshd }
+            }
+        } catch { $rollbackErrors += $_.Exception.Message }
+        if ($rollbackErrors.Count) { throw "$failure Rollback incomplete: $($rollbackErrors -join '; ')" }
+        throw "$failure The previous SSH configuration was restored."
+    }
+}
+
 function Write-Result($Value) {
-    $Value | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ResultPath -Encoding UTF8
+    $json = $Value | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText($ResultPath, $json)
 }
 
 function Save-ConnectionInfo([hashtable]$Info) {
@@ -109,8 +203,10 @@ function Remove-ManagedAccess($Entry, [string]$Sshd) {
         }
     }
     if ($Entry) { Set-AccountDisabled $Entry $true }
-    $rule = Get-NetFirewallRule -Name 'WBSM-OpenSSH-In-TCP' -ErrorAction SilentlyContinue
-    if ($rule -and $rule.Description -eq $firewallDescription) { $rule | Remove-NetFirewallRule }
+    foreach ($ruleName in 'WBSM-OpenSSH-In-TCP', 'WBSM-OpenSSH-Managed-Port-In-TCP') {
+        Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue |
+            Where-Object Description -eq $firewallDescription | Remove-NetFirewallRule
+    }
     $keyFile = Join-Path $sshData 'wbsm-deploy_authorized_keys'
     if ($Entry -and (Test-Path -LiteralPath $keyFile -PathType Leaf)) { Remove-Item -LiteralPath $keyFile }
     Save-ConnectionInfo @{ enabled = $false }
@@ -201,6 +297,10 @@ public static class WbsmAccountRename {
 
 try {
     $request = Get-Content -LiteralPath $RequestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($request.action -eq 'port') {
+        Write-Result (Set-SharedPort $request)
+        exit 0
+    }
     if ($request.action -eq 'service-startup') {
         if ($request.startWithApp -isnot [bool]) { throw 'A startup setting is required.' }
         Set-WbsmStartup $request.startWithApp
