@@ -32,6 +32,7 @@ class Release:
     version: str
     package_url: str
     checksum_url: str
+    package_digest: str = ""
 
 
 class _GitHubRedirect(HTTPRedirectHandler):
@@ -74,12 +75,17 @@ def check_release(current, *, progress=None):
         return None
     name = f"WindowsBatchScriptManager-{version}-windows-x64.zip"
     base = f"{RELEASES}/download/{tag}"
-    assets = {asset["name"]: asset["browser_download_url"] for asset in data["assets"]}
+    assets = {asset["name"]: asset for asset in data["assets"]}
     package = f"{base}/{name}"
     checksum = package + ".sha256"
-    if assets.get(name) != package or assets.get(name + ".sha256") != checksum:
-        raise ValueError("The release is missing the Windows ZIP or its checksum.")
-    return Release(version, package, checksum)
+    package_asset = assets.get(name, {})
+    if package_asset.get("browser_download_url") != package:
+        raise ValueError("The release is missing the Windows ZIP.")
+    digest = package_asset.get("digest")
+    match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", digest) if isinstance(digest, str) else None
+    if not match and assets.get(name + ".sha256", {}).get("browser_download_url") != checksum:
+        raise ValueError("The release is missing the Windows ZIP checksum.")
+    return Release(version, package, checksum, match[1].lower() if match else "")
 
 
 def _download_package(url, payload, expected_digest, *, progress=None):
@@ -108,15 +114,17 @@ def _download_package(url, payload, expected_digest, *, progress=None):
 
 def stage_update(release, executable, *, language="en-US", progress=None):
     name = release.package_url.rsplit("/", 1)[-1]
-    if progress:
-        progress('checksum', {'source': 'github.com'})
-    with _open(release.checksum_url) as response:
-        checksum = response.read(4096).decode("ascii").split()
-    if len(checksum) != 2 or checksum[1].lstrip("*") != name or not re.fullmatch(r"[a-fA-F0-9]{64}", checksum[0]):
-        raise ValueError("Invalid SHA-256 checksum file.")
+    expected = release.package_digest
+    if not expected:
+        if progress:
+            progress('checksum', {'source': 'github.com'})
+        with _open(release.checksum_url) as response:
+            checksum = response.read(4096).decode("ascii").split()
+        if len(checksum) != 2 or checksum[1].lstrip("*") != name or not re.fullmatch(r"[a-fA-F0-9]{64}", checksum[0]):
+            raise ValueError("Invalid SHA-256 checksum file.")
+        expected = checksum[0].lower()
 
     with tempfile.TemporaryFile() as payload:
-        expected = checksum[0].lower()
         urls = [release.package_url]
         if language in ("zh-CN", "zh-TW"):
             urls = [f"{mirror}/{release.package_url}" for mirror in UPDATE_MIRRORS] + urls

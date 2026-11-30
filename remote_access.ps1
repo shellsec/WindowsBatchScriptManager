@@ -139,10 +139,11 @@ function New-DirectoryRule([string]$Sid, [string]$Permission) {
         'ContainerInherit, ObjectInherit', 'None', 'Allow')
 }
 
-function Grant-DeploymentDirectory($Request, $User) {
+function Set-DeploymentDirectoryGrant($Request, $User) {
     if ($Request.account -ne $User.Name) { throw 'The remote account changed. Refresh and try again.' }
     $permission = [string]$Request.permission
-    if ($permission -cnotin 'read', 'modify') { throw 'Choose read-only or modify access.' }
+    $revoke = $Request.action -eq 'revoke-directory'
+    if (-not $revoke -and $permission -cnotin 'read', 'modify') { throw 'Choose read-only or modify access.' }
     $path = [string]$Request.path
     if ($path -notmatch '^[A-Za-z]:[\\/]') { throw 'Choose a local folder or drive.' }
     $directory = Get-Item -LiteralPath $path -Force
@@ -162,13 +163,17 @@ function Grant-DeploymentDirectory($Request, $User) {
     $previous = $grants | Where-Object path -eq $path | Select-Object -First 1
     $acl = Get-Acl -LiteralPath $path
     $original = Get-Acl -LiteralPath $path
+    if ($revoke -and -not $previous) { throw 'This directory grant is no longer managed by WBSM.' }
     if ($previous) { $acl.RemoveAccessRuleSpecific((New-DirectoryRule $sid $previous.permission)) }
     $conflict = $acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) |
         Where-Object { $_.IdentityReference.Value -eq $sid -and $_.AccessControlType -eq 'Allow' -and
             $_.InheritanceFlags -eq 'ContainerInherit, ObjectInherit' -and $_.PropagationFlags -eq 'None' }
-    if ($conflict) { throw 'An existing inheritable allow rule for this account is managed outside WBSM.' }
-    $acl.AddAccessRule((New-DirectoryRule $sid $permission))
-    $updated = @($grants | Where-Object path -ne $path) + @(@{ path = $path; permission = $permission; sid = $sid })
+    $updated = @($grants | Where-Object path -ne $path)
+    if (-not $revoke) {
+        if ($conflict) { throw 'An existing inheritable allow rule for this account is managed outside WBSM.' }
+        $acl.AddAccessRule((New-DirectoryRule $sid $permission))
+        $updated += @{ path = $path; permission = $permission; sid = $sid }
+    }
     $info.directories = @($updated | Select-Object path, permission)
     Set-Acl -LiteralPath $path -AclObject $acl
     try {
@@ -403,12 +408,12 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'grant-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key', 'grant-directory' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'grant-directory', 'revoke-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'grant-directory', 'revoke-directory' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
     }
-    if ($request.action -eq 'grant-directory') {
-        Write-Result (Grant-DeploymentDirectory $request $user)
+    if ($request.action -in 'grant-directory', 'revoke-directory') {
+        Write-Result (Set-DeploymentDirectoryGrant $request $user)
         exit 0
     }
     $previousName = $account

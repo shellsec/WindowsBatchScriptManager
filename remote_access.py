@@ -301,7 +301,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ports = connection.get("ports") or []
         port_status.set("SSH/SFTP: " + (", ".join(map(str, ports)) if ports else "22 (default)" if status == "Missing" else "—"))
         change_port.state(["!disabled"] if status == "Running" and len(ports) == 1 else ["disabled"])
-        if action in ("port", "grant-directory") and result.get("error"):
+        if action in ("port", "grant-directory", "revoke-directory") and result.get("error"):
             messagebox.showerror(dialog.title(), result["error"], parent=dialog)
         copy_button.state(["!disabled"] if connection else ["disabled"])
         copy_ssh.state(["!disabled"] if connection else ["disabled"])
@@ -356,6 +356,56 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ):
             return
         start(action)
+
+    def manage_directory_grants():
+        editor = tk.Toplevel(dialog)
+        editor.title("授权目录 / Directory Access")
+        editor.transient(dialog)
+        editor.grab_set()
+        editor.columnconfigure(0, weight=1)
+        editor.rowconfigure(0, weight=1)
+        table = ttk.Treeview(editor, columns=("path", "permission"), show="headings", selectmode="browse")
+        table.heading("path", text="路径 / Path")
+        table.heading("permission", text="权限 / Permission")
+        table.column("path", width=360)
+        table.column("permission", width=150, stretch=False)
+        table.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
+        scrollbar = ttk.Scrollbar(editor, orient="vertical", command=table.yview)
+        scrollbar.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=8)
+        table.configure(yscrollcommand=scrollbar.set)
+        grants = {}
+        labels = {"read": "只读 / Read only", "modify": "可修改 / Modify"}
+        for entry in connection.get("directories") or []:
+            path = entry.get("path") if isinstance(entry, dict) else entry
+            permission = entry.get("permission") if isinstance(entry, dict) else None
+            if path:
+                row = table.insert("", "end", values=(path, labels.get(permission, "未记录 / Unrecorded")))
+                if permission in labels:
+                    grants[row] = path
+
+        def revoke_selected():
+            selected = table.selection()
+            path = grants.get(selected[0]) if selected else None
+            if path and messagebox.askokcancel(
+                editor.title(), f"撤销 WBSM 对此路径的授权？\nRevoke WBSM access for this path?\n\n{path}",
+                parent=editor, default=messagebox.CANCEL,
+            ):
+                editor.destroy()
+                start("revoke-directory", path=path, account=connection["account"])
+
+        def add_grant():
+            editor.destroy()
+            choose_directory_grant()
+
+        actions = ttk.Frame(editor)
+        actions.grid(row=1, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
+        ttk.Button(actions, text="新增授权 / Add Grant", command=add_grant).pack(side="left")
+        revoke_button = ttk.Button(actions, text="撤销选中 / Revoke Selected", command=revoke_selected)
+        revoke_button.pack(side="left", padx=6)
+        revoke_button.state(["disabled"])
+        table.bind("<<TreeviewSelect>>", lambda _: revoke_button.state(
+            ["!disabled"] if any(row in grants for row in table.selection()) else ["disabled"]
+        ))
 
     def choose_directory_grant():
         path = filedialog.askdirectory(parent=dialog, mustexist=True, title="选择文件夹或磁盘 / Choose a folder or drive")
@@ -553,7 +603,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     cleanup_bar = ttk.Frame(dialog)
     cleanup_bar.grid(row=5, column=0, sticky="ew", padx=8, pady=(6, 0))
     grant_directory = ttk.Button(
-        cleanup_bar, text="授权目录 / Grant Directory Access", command=choose_directory_grant,
+        cleanup_bar, text="授权目录 / Directory Access", command=manage_directory_grants,
     )
     grant_directory.state(["disabled"])
     grant_directory.pack(side="left", padx=4)

@@ -95,6 +95,10 @@ The copied JSON also includes the public egress address shown by WBSM as `outbou
 
 In **Remote Access → Grant Directory Access**, select a folder or drive root and grant the current remote account read-only or modify access. Modify includes deletion. Children can inherit the grant, while existing items with inheritance disabled may need separate permissions. **Copy AI Connection** includes the configured paths and permissions in `directories`.
 
+The **Directory Access** window lists granted paths and permissions. Select an entry and click **Revoke Selected** to remove the permission granted by WBSM. The copied `directories` list updates after the operation.
+
+The updater uses the SHA-256 digest from the official GitHub release API when available and falls back to the official checksum file. The downloaded package must pass SHA-256 verification before installation.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.
