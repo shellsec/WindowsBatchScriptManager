@@ -127,6 +127,79 @@ function Save-ConnectionInfo([hashtable]$Info) {
         -Value ($Info | ConvertTo-Json -Depth 5 -Compress) | Out-Null
 }
 
+function Get-DirectoryGrants([string]$Sid) {
+    $json = (Get-ItemProperty -LiteralPath $registry -Name DirectoryGrants -ErrorAction SilentlyContinue).DirectoryGrants
+    if ($json) { @($json | ConvertFrom-Json) | Where-Object { $_.sid -eq $Sid } }
+}
+
+function New-DirectoryRule([string]$Sid, [string]$Permission) {
+    $rights = if ($Permission -eq 'modify') { 'Modify' } else { 'ReadAndExecute' }
+    New-Object Security.AccessControl.FileSystemAccessRule(
+        (New-Object Security.Principal.SecurityIdentifier($Sid)), $rights,
+        'ContainerInherit, ObjectInherit', 'None', 'Allow')
+}
+
+function Grant-DeploymentDirectory($Request, $User) {
+    if ($Request.account -ne $User.Name) { throw 'The remote account changed. Refresh and try again.' }
+    $permission = [string]$Request.permission
+    if ($permission -cnotin 'read', 'modify') { throw 'Choose read-only or modify access.' }
+    $path = [string]$Request.path
+    if ($path -notmatch '^[A-Za-z]:[\\/]') { throw 'Choose a local folder or drive.' }
+    $directory = Get-Item -LiteralPath $path -Force
+    if (-not $directory.PSIsContainer) { throw 'Choose an existing folder or drive.' }
+    for ($parent = $directory; $parent; $parent = $parent.Parent) {
+        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Choose a directory outside junctions and symbolic links.'
+        }
+    }
+    $path = $directory.FullName
+    $sid = [string]$User.SID
+    $json = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
+    $info = @{}
+    foreach ($property in ($json | ConvertFrom-Json).PSObject.Properties) { $info[$property.Name] = $property.Value }
+    if (-not $info.enabled -or $info.account -ne $User.Name) { throw 'Refresh remote access before granting directory permissions.' }
+    $grants = @(Get-DirectoryGrants $sid)
+    $previous = $grants | Where-Object path -eq $path | Select-Object -First 1
+    $acl = Get-Acl -LiteralPath $path
+    $original = Get-Acl -LiteralPath $path
+    if ($previous) { $acl.RemoveAccessRuleSpecific((New-DirectoryRule $sid $previous.permission)) }
+    $conflict = $acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) |
+        Where-Object { $_.IdentityReference.Value -eq $sid -and $_.AccessControlType -eq 'Allow' -and
+            $_.InheritanceFlags -eq 'ContainerInherit, ObjectInherit' -and $_.PropagationFlags -eq 'None' }
+    if ($conflict) { throw 'An existing inheritable allow rule for this account is managed outside WBSM.' }
+    $acl.AddAccessRule((New-DirectoryRule $sid $permission))
+    $updated = @($grants | Where-Object path -ne $path) + @(@{ path = $path; permission = $permission; sid = $sid })
+    $info.directories = @($updated | Select-Object path, permission)
+    Set-Acl -LiteralPath $path -AclObject $acl
+    try {
+        Save-ConnectionInfo $info
+        New-ItemProperty -LiteralPath $registry -Name DirectoryGrants -PropertyType String -Force `
+            -Value (ConvertTo-Json -InputObject $updated -Compress) | Out-Null
+    } catch {
+        Set-Acl -LiteralPath $path -AclObject $original
+        $old = @{}
+        foreach ($property in ($json | ConvertFrom-Json).PSObject.Properties) { $old[$property.Name] = $property.Value }
+        Save-ConnectionInfo $old
+        throw
+    }
+    $info
+}
+
+function Remove-DirectoryGrants([string]$Sid) {
+    foreach ($grant in @(Get-DirectoryGrants $Sid)) {
+        if (-not (Test-Path -LiteralPath $grant.path -PathType Container)) { continue }
+        $directory = Get-Item -LiteralPath $grant.path -Force
+        for ($parent = $directory; $parent; $parent = $parent.Parent) {
+            if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Cannot safely remove directory permissions through a link: $($grant.path)"
+            }
+        }
+        $acl = Get-Acl -LiteralPath $grant.path
+        $acl.RemoveAccessRuleSpecific((New-DirectoryRule $Sid $grant.permission))
+        Set-Acl -LiteralPath $grant.path -AclObject $acl
+    }
+}
+
 function Get-MsiProductCode([string]$Installer) {
     $msi = New-Object -ComObject WindowsInstaller.Installer
     $flags = [Reflection.BindingFlags]::InvokeMethod
@@ -330,9 +403,13 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'grant-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'grant-directory' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
+    }
+    if ($request.action -eq 'grant-directory') {
+        Write-Result (Grant-DeploymentDirectory $request $user)
+        exit 0
     }
     $previousName = $account
     if (-not $user -and $request.action -eq 'enable') { $account = New-AccountName }
@@ -362,6 +439,7 @@ try {
         if ($service -and -not $sshd) { throw 'Cannot identify this OpenSSH service. Nothing was removed.' }
         $removal = Get-OpenSshRemoval $sshd $request.installer
         Remove-ManagedAccess $entry $sshd
+        if ($user) { Remove-DirectoryGrants ([string]$user.SID) }
         $restartRequired = $false
         if ($removal.productCode) {
             $options = '/x {0} /qn /norestart' -f $removal.productCode
@@ -379,7 +457,7 @@ try {
             $computer = New-Object System.DirectoryServices.DirectoryEntry -ArgumentList "WinNT://$env:COMPUTERNAME,computer"
             $computer.Children.Remove($entry)
         }
-        Remove-ItemProperty -LiteralPath $registry -Name OpenSshOwnership,ConnectionInfo -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath $registry -Name OpenSshOwnership,ConnectionInfo,DirectoryGrants -ErrorAction SilentlyContinue
         Write-Result @{ enabled = $false; restartRequired = $restartRequired }
         exit 0
     }
@@ -524,7 +602,7 @@ $endMarker
         $importedKey = if ($request.action -eq 'key') { Import-DeploymentKey $request.publicKey $sid $keygen }
         $connectionInfo = @{ enabled = $true; host = $env:COMPUTERNAME; addresses = $addresses; account = $account;
             ports = $ports; hostKeyFingerprints = $fingerprints; verification = $verification;
-            directories = @($grants.directories | Where-Object { $_ }); services = @($grants.services | Where-Object { $_ }) }
+            directories = @($grants.directories | Where-Object { $_ }) + @(Get-DirectoryGrants $sid | Select-Object path, permission); services = @($grants.services | Where-Object { $_ }) }
         Save-ConnectionInfo $connectionInfo
         $connectionInfo.password = $newPassword
         $connectionInfo.importedKeyFingerprint = $importedKey

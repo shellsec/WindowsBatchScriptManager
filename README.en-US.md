@@ -93,6 +93,8 @@ Public IPv4 addresses configured on Windows network adapters appear in `publicAd
 
 The copied JSON also includes the public egress address shown by WBSM as `outboundPublicIp` when available. Confirm the external SSH/SFTP endpoint and port separately. The AI prompt explains how to share the development machine’s `.pub` key for import into WBSM.
 
+In **Remote Access → Grant Directory Access**, select a folder or drive root and grant the current remote account read-only or modify access. Modify includes deletion. Children can inherit the grant, while existing items with inheritance disabled may need separate permissions. **Copy AI Connection** includes the configured paths and permissions in `directories`.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

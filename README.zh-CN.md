@@ -93,6 +93,8 @@ Windows 网卡上的公网 IPv4 会列在 `publicAddresses`，并用于生成 SS
 
 WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`。它是公网出口地址，外网接入地址和端口仍需确认。提示词也说明了如何输出开发机的 `.pub` 公钥并导入 WBSM。
 
+在「远程运维 → 授权目录」选择文件夹或磁盘根目录，为当前远程账号授予只读或可修改权限。可修改包含删除权限。子项可继承授权，已关闭继承的项目可能需要单独授权。「复制 AI 接入信息」会在 `directories` 中列出已配置的路径和权限。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。

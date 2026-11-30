@@ -168,6 +168,7 @@ def _connection_handoff(connection, detected_public_ip=None):
             "需要密码时，使用本次接入信息附带的密码，或请操作者在本地 SSH 提示中输入。报告时省略密码。"
             "\n\n登录后用 SSH 执行 hostname，并用 SFTP 执行 pwd。通过后继续我交代的任务。"
             "失败时说明卡在网络连通、主机指纹、登录认证还是 SFTP。"
+            "文件操作权限不足时，报告路径和所需操作，请操作者在 WBSM 授权。"
         ),
     }
 
@@ -300,7 +301,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ports = connection.get("ports") or []
         port_status.set("SSH/SFTP: " + (", ".join(map(str, ports)) if ports else "22 (default)" if status == "Missing" else "—"))
         change_port.state(["!disabled"] if status == "Running" and len(ports) == 1 else ["disabled"])
-        if action == "port" and result.get("error"):
+        if action in ("port", "grant-directory") and result.get("error"):
             messagebox.showerror(dialog.title(), result["error"], parent=dialog)
         copy_button.state(["!disabled"] if connection else ["disabled"])
         copy_ssh.state(["!disabled"] if connection else ["disabled"])
@@ -311,6 +312,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         change_account.state(["!disabled"])
         change_password.state(["!disabled"])
         import_key.state(["!disabled"])
+        grant_directory.state(["!disabled"] if connection else ["disabled"])
         refresh_service.state(["!disabled"])
         uninstall_ssh.state(["!disabled"])
         startup.state(["!disabled"])
@@ -324,7 +326,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
             enable, disable, change_account, change_password, import_key,
             copy_button, copy_account, copy_password, copy_ssh, startup,
             start_service, stop_service, restart_service, refresh_service,
-            uninstall_ssh, change_port,
+            uninstall_ssh, change_port, grant_directory,
         ):
             control.state(["disabled"])
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
@@ -354,6 +356,23 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ):
             return
         start(action)
+
+    def choose_directory_grant():
+        path = filedialog.askdirectory(parent=dialog, mustexist=True, title="选择文件夹或磁盘 / Choose a folder or drive")
+        if not path:
+            return
+        choice = messagebox.askyesnocancel(
+            "授权目录 / Grant Directory Access",
+            f"{connection['account']} → {path}\n\n"
+            "是：可修改（含删除）。否：只读。取消：不授予权限。\n"
+            "Yes: Modify (including delete). No: Read only. Cancel: Leave permissions unchanged.\n\n"
+            "权限可由子项继承。选择磁盘根目录时，影响范围为整个盘。\n"
+            "Child items can inherit these permissions. A drive root affects the entire drive.",
+            parent=dialog, default=messagebox.CANCEL,
+        )
+        if choice is not None:
+            start("grant-directory", path=path, account=connection["account"],
+                  permission="modify" if choice else "read")
 
     def edit_port():
         ports = connection.get("ports") or []
@@ -533,6 +552,11 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     help_text.grid(row=4, column=0, sticky="w", padx=8, pady=(8, 0))
     cleanup_bar = ttk.Frame(dialog)
     cleanup_bar.grid(row=5, column=0, sticky="ew", padx=8, pady=(6, 0))
+    grant_directory = ttk.Button(
+        cleanup_bar, text="授权目录 / Grant Directory Access", command=choose_directory_grant,
+    )
+    grant_directory.state(["disabled"])
+    grant_directory.pack(side="left", padx=4)
     uninstall_ssh = ttk.Button(
         cleanup_bar, text="一键移除远程运维 / Remove Remote Access", command=confirm_removal,
     )
