@@ -87,6 +87,8 @@ The first line disables hibernation and Fast Startup. The second tries to forcib
 
 SSH and SFTP share TCP port 22 by default. In **Remote Access → Change Port**, change the port while OpenSSH is running. WBSM restarts OpenSSH, verifies the new listener, and rolls back on failure. **Copy AI Connection** includes the verified port and, when available, the password generated or changed in the current window. Treat that clipboard content as a credential. **Copy Password** prompts you to set or generate a password if none is available. The window shows the bundled OpenSSH installer version and offers official and faster download links.
 
+Enabling Remote Access and changing the port use the same **Copy AI Connection** format. The copied JSON retains the full `aiInstructions` prompt, and changing the port updates the port and both connection commands.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

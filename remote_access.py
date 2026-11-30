@@ -132,7 +132,15 @@ def _connection_handoff(connection):
     ports = connection.get("ports") or [22]
     account = connection["account"]
     return {
-        **connection,
+        "host": connection["host"],
+        "addresses": connection.get("addresses") or [],
+        "account": account,
+        "enabled": connection.get("enabled", False),
+        "ports": ports,
+        "hostKeyFingerprints": connection.get("hostKeyFingerprints") or [],
+        "directories": connection.get("directories") or [],
+        "services": connection.get("services") or [],
+        "verification": connection.get("verification") or "Check SSH login and SFTP from the development machine.",
         "sshCommands": [f"ssh -p {port} -l {account} {host}" for host in hosts for port in ports],
         "sftpCommands": [f"sftp -P {port} {account}@{host}" for host in hosts for port in ports],
         "aiInstructions": (
@@ -265,6 +273,8 @@ def show_remote_access(parent):
                 details = connection_summary(result)
             else:
                 details = json.dumps(result, ensure_ascii=False, indent=2)
+            if action == "key" and result.get("importedKeyFingerprint"):
+                details += f"\n\n已导入公钥 / Imported key: {result['importedKeyFingerprint']}"
             if password:
                 details += f"\n\n新密码 / New password: {password}"
             show_result(details)

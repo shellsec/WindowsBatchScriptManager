@@ -87,6 +87,8 @@ Get-Item -Force -LiteralPath "$env:SystemDrive\hiberfil.sys"
 
 SSH 和 SFTP 默认共用 TCP 22 端口。OpenSSH 运行时，可在「远程运维 → 修改端口」修改。WBSM 会重启服务并验证新端口监听，失败时回滚。「复制 AI 接入信息」会带上生效的端口。当前窗口生成或修改过密码时，也会一并复制密码，请按凭据处理剪贴板内容。没有可复制的密码时，「复制密码」会提示先设置或随机生成。窗口同时显示内置 OpenSSH 离线包版本，并提供「加速下载」和「官方下载」入口。
 
+首次启用和修改端口后，「复制 AI 接入信息」使用同一套字段和顺序，并保留完整的 `aiInstructions` 提示词。修改端口会同步更新 SSH 和 SFTP 命令。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。
