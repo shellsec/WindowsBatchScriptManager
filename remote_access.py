@@ -161,14 +161,16 @@ def _connection_handoff(connection, detected_public_ip=None):
         "sftpCommands": [f"sftp -P {port} {account}@{host}" for host in hosts for port in ports],
         "aiInstructions": (
             f"请连接 Windows 主机 {connection['host']}，使用账号 {account}。"
-            "优先从 sshCommands 选择开发机可达的地址，登录前核对 hostKeyFingerprints。"
-            "如果内网地址不可达且有 outboundPublicIp，请先确认外网可访问的地址和端口。"
-            "\n\n优先使用已授权的 SSH 密钥。如果开发机密钥尚未授权，请输出对应的 .pub 公钥，"
-            "请操作者在 WBSM 的「远程运维 → 导入公钥」中粘贴。切勿输出私钥。"
-            "需要密码时，使用本次接入信息附带的密码，或请操作者在本地 SSH 提示中输入。报告时省略密码。"
-            "\n\n登录后用 SSH 执行 hostname，并用 SFTP 执行 pwd。通过后继续我交代的任务。"
-            "失败时说明卡在网络连通、主机指纹、登录认证还是 SFTP。"
-            "文件操作权限不足时，报告路径和所需操作，请操作者在 WBSM 授权。"
+            "先测试 sshCommands 中开发机可达的入口。如果 TCP 超时，请报告试过的地址和端口，"
+            "并提示检查公网入口、端口映射、云安全组和 Windows 防火墙是否允许开发机的来源 IP。"
+            "outboundPublicIp 是公网出口；使用前请确认对外的 SSH 地址和端口。"
+            "\n\nTCP 连通后核对 hostKeyFingerprints。指纹不匹配或无法核对时，停止并报告。"
+            "优先使用已授权的 SSH 密钥。若公钥认证失败且开发机有对应的 .pub 文件，请只回传该公钥，"
+            "请操作者在「远程运维 → 管理公钥 → 导入公钥」中粘贴，导入后用同一把密钥重试。"
+            "如需密码，使用随附密码，或请操作者在本地 SSH 提示中输入。报告中省略密码和私钥。"
+            "\n\n登录后用 SSH 执行 hostname，用 SFTP 执行 pwd。两项通过后继续我交代的任务。"
+            "失败时报告试过的入口、失败阶段和操作者下一步要做什么。"
+            "文件操作权限不足时，报告具体路径和所需权限，请操作者在 WBSM 授权。"
         ),
     }
 
@@ -263,6 +265,13 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 show_result("远程账号已禁用 / Remote account disabled.")
             else:
                 show_result("尚无保存的接入信息，请点击启用 / No saved connection information. Click Enable.")
+        elif action in ("key-list", "key-revoke"):
+            if action == "key-revoke" and not result.get("error"):
+                show_result(connection_summary(connection))
+            if result.get("error"):
+                messagebox.showerror(dialog.title(), result["error"], parent=dialog)
+            else:
+                dialog.after_idle(lambda: manage_public_keys(result.get("keys") or []))
         elif action.startswith("service-"):
             if action == "service-startup":
                 if "startWithApp" in result:
@@ -311,7 +320,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         disable.state(["!disabled"])
         change_account.state(["!disabled"])
         change_password.state(["!disabled"])
-        import_key.state(["!disabled"])
+        import_key.state(["!disabled"] if connection else ["disabled"])
         grant_directory.state(["!disabled"] if connection else ["disabled"])
         refresh_service.state(["!disabled"])
         uninstall_ssh.state(["!disabled"])
@@ -332,7 +341,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
         if action == "status" or action.startswith("service-"):
             service_status.set("OpenSSH: 正在处理 / Working")
-        else:
+        elif action not in ("key-list", "key-revoke"):
             show_result("等待管理员授权 / Waiting for administrator approval.")
 
         def run():
@@ -455,6 +464,45 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ):
             start("uninstall-ssh")
 
+    def manage_public_keys(keys):
+        editor = tk.Toplevel(dialog)
+        editor.title("管理公钥 / Manage Public Keys")
+        editor.transient(dialog)
+        editor.grab_set()
+        table = ttk.Treeview(editor, columns=("comment", "fingerprint"), show="headings", selectmode="browse")
+        table.heading("comment", text="备注 / Comment")
+        table.heading("fingerprint", text="指纹 / Fingerprint")
+        table.column("comment", width=190)
+        table.column("fingerprint", width=405)
+        table.pack(fill="both", expand=True, padx=8, pady=8)
+        for key in keys:
+            table.insert("", "end", values=(key.get("comment") or "—", key["fingerprint"]))
+
+        def import_key():
+            editor.destroy()
+            select_public_key()
+
+        def revoke_selected():
+            selected = table.selection()
+            if not selected:
+                return
+            fingerprint = table.item(selected[0], "values")[1]
+            if messagebox.askokcancel(
+                editor.title(),
+                f"撤销此公钥的新登录权限？\nRevoke this public key for new logins?\n\n{fingerprint}",
+                parent=editor, default=messagebox.CANCEL,
+            ):
+                editor.destroy()
+                start("key-revoke", account=connection["account"], fingerprint=fingerprint)
+
+        actions = ttk.Frame(editor)
+        actions.pack(fill="x", padx=8, pady=(0, 8))
+        ttk.Button(actions, text="导入公钥 / Import Key", command=import_key).pack(side="left")
+        revoke = ttk.Button(actions, text="撤销选中 / Revoke Selected", command=revoke_selected)
+        revoke.pack(side="left", padx=6)
+        revoke.state(["disabled"])
+        table.bind("<<TreeviewSelect>>", lambda _: revoke.state(["!disabled"] if table.selection() else ["disabled"]))
+
     def select_public_key():
         editor = tk.Toplevel(dialog)
         editor.title("导入公钥 / Import Public Key")
@@ -550,7 +598,11 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     for button in (copy_account, copy_password, copy_ssh, copy_button):
         button.state(["disabled"])
         button.pack(side="left", padx=4)
-    import_key = ttk.Button(copy_bar, text="导入公钥 / Import Key", command=select_public_key)
+    import_key = ttk.Button(
+        copy_bar, text="管理公钥 / Manage Keys",
+        command=lambda: start("key-list", account=connection["account"]),
+    )
+    import_key.state(["disabled"])
     import_key.pack(side="left", padx=4)
     startup = ttk.Checkbutton(
         dialog, text="随 WBSM 启动 / Start with WBSM",

@@ -99,6 +99,8 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 自动更新优先使用 GitHub 官方发布 API 提供的 SHA-256 摘要。API 未提供时才下载官方校验文件。更新包通过 SHA-256 校验后才会安装。
 
+在「远程运维 → 管理公钥」可查看公钥备注和指纹、导入公钥，或单独撤销选中公钥的新登录权限。已建立的连接继续运行。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。

@@ -320,6 +320,40 @@ function New-AccountName {
     throw 'Could not allocate an unused account name.'
 }
 
+function Get-DeploymentKeyRows([string[]]$Lines) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        for ($i = 0; $i -lt $Lines.Count; $i++) {
+            if ($Lines[$i] -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))[ \t]+([A-Za-z0-9+/]+={0,2})(?:[ \t]+(.*))?$') { continue }
+            try { $blob = [Convert]::FromBase64String($Matches[2]) } catch { continue }
+            $fingerprint = 'SHA256:' + [Convert]::ToBase64String($hash.ComputeHash($blob)).TrimEnd('=')
+            @{ index = $i; fingerprint = $fingerprint; comment = [string]$Matches[3] }
+        }
+    } finally { $hash.Dispose() }
+}
+
+function Manage-DeploymentKeys($Request) {
+    if ($Request.account -ne $account) { throw 'The remote account changed. Refresh and try again.' }
+    $file = Join-Path $sshData 'wbsm-deploy_authorized_keys'
+    $lines = @(if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::ReadAllLines($file) })
+    $rows = @(Get-DeploymentKeyRows $lines)
+    if ($Request.action -eq 'key-revoke') {
+        $selected = @($rows | Where-Object { $_.fingerprint -ceq $Request.fingerprint })
+        if (-not $selected.Count) { throw 'This public key is no longer authorized.' }
+        $indices = @($selected | ForEach-Object { $_.index })
+        $remaining = @(for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($i -notin $indices) { $lines[$i] }
+        })
+        [IO.File]::WriteAllLines($file, [string[]]$remaining)
+        $rows = @(Get-DeploymentKeyRows $remaining)
+    }
+    @{
+        keys = @($rows | Group-Object -Property { $_.fingerprint } -CaseSensitive | ForEach-Object {
+            @{ fingerprint = $_.Name; comment = $_.Group[0].comment }
+        })
+    }
+}
+
 function Import-DeploymentKey([string]$PublicKey, $Sid, [string]$Keygen) {
     if ($PublicKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/]+={0,2}(?: [^\r\n]+)?$') {
         throw 'Choose a single OpenSSH public key (.pub).'
@@ -408,9 +442,13 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'grant-directory', 'revoke-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key', 'grant-directory', 'revoke-directory' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-revoke', 'grant-directory', 'revoke-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-revoke', 'grant-directory', 'revoke-directory' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
+    }
+    if ($request.action -in 'key-list', 'key-revoke') {
+        Write-Result (Manage-DeploymentKeys $request)
+        exit 0
     }
     if ($request.action -in 'grant-directory', 'revoke-directory') {
         Write-Result (Set-DeploymentDirectoryGrant $request $user)
