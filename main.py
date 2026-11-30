@@ -10853,6 +10853,7 @@ class BatchManagerApp(TaskFeatureMixin):
 
     def _update_public_ip_display(self, public_ip: str):
         """更新外网IP显示。"""
+        self._detected_public_ip = public_ip if public_ip != "无法获取" else None
         if public_ip == "无法获取":
             public_ip = self._lang["msg_ip_unavailable"]
             self.public_ip_label.config(text=public_ip, foreground="gray", cursor="arrow")

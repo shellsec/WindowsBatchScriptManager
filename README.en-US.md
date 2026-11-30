@@ -91,6 +91,8 @@ Enabling Remote Access and changing the port use the same **Copy AI Connection**
 
 Public IPv4 addresses configured on Windows network adapters appear in `publicAddresses` and the generated commands. Internet reachability depends on network configuration.
 
+The copied JSON also includes the public egress address shown by WBSM as `outboundPublicIp` when available. Confirm the external SSH/SFTP endpoint and port separately. The AI prompt explains how to share the development machine’s `.pub` key for import into WBSM.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

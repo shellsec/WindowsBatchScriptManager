@@ -128,7 +128,7 @@ def _load_connection_info():
     return info
 
 
-def _connection_handoff(connection):
+def _connection_handoff(connection, detected_public_ip=None):
     addresses = connection.get("addresses") or []
     hosts = addresses or [connection["host"]]
     public_addresses = [
@@ -137,10 +137,19 @@ def _connection_handoff(connection):
     ]
     ports = connection.get("ports") or [22]
     account = connection["account"]
+    try:
+        detected_ip = ipaddress.ip_address(detected_public_ip)
+    except ValueError:
+        detected_ip = None
+    outbound = (
+        {"outboundPublicIp": str(detected_ip)}
+        if detected_ip and detected_ip.is_global and not detected_ip.is_multicast else {}
+    )
     return {
         "host": connection["host"],
         "addresses": addresses,
         "publicAddresses": public_addresses,
+        **outbound,
         "account": account,
         "enabled": connection.get("enabled", False),
         "ports": ports,
@@ -152,15 +161,18 @@ def _connection_handoff(connection):
         "sftpCommands": [f"sftp -P {port} {account}@{host}" for host in hosts for port in ports],
         "aiInstructions": (
             f"请连接 Windows 主机 {connection['host']}，使用账号 {account}。"
-            "从 sshCommands 选择开发机可达的地址，publicAddresses 为网卡上的公网 IPv4，先核对 hostKeyFingerprints 中的主机密钥指纹，"
-            "再用 SSH 执行只读 PowerShell 命令（例如 hostname），并用 sftpCommands 验证文件连接。"
-            "优先使用开发机已授权的 SSH 密钥。如需密码，请让操作者在本地终端提示中输入。"
-            "验证通过后继续我交代的任务，并报告执行结果。"
+            "优先从 sshCommands 选择开发机可达的地址，登录前核对 hostKeyFingerprints。"
+            "如果内网地址不可达且有 outboundPublicIp，请先确认外网可访问的地址和端口。"
+            "\n\n优先使用已授权的 SSH 密钥。如果开发机密钥尚未授权，请输出对应的 .pub 公钥，"
+            "请操作者在 WBSM 的「远程运维 → 导入公钥」中粘贴。切勿输出私钥。"
+            "需要密码时，使用本次接入信息附带的密码，或请操作者在本地 SSH 提示中输入。报告时省略密码。"
+            "\n\n登录后用 SSH 执行 hostname，并用 SFTP 执行 pwd。通过后继续我交代的任务。"
+            "失败时说明卡在网络连通、主机指纹、登录认证还是 SFTP。"
         ),
     }
 
 
-def show_remote_access(parent):
+def show_remote_access(parent, get_public_ip=lambda: None):
     dialog = tk.Toplevel(parent)
     dialog.title("远程运维 / Remote Access")
     dialog.transient(parent)
@@ -212,7 +224,7 @@ def show_remote_access(parent):
         )
 
     def copy_connection():
-        handoff = _connection_handoff(connection)
+        handoff = _connection_handoff(connection, get_public_ip())
         if current_password:
             handoff["password"] = current_password
         copy_text(json.dumps(handoff, ensure_ascii=False, indent=2))
@@ -227,7 +239,7 @@ def show_remote_access(parent):
         output.configure(state="disabled")
 
     def connection_summary(info):
-        handoff = _connection_handoff(info)
+        handoff = _connection_handoff(info, get_public_ip())
         prompt = handoff.pop("aiInstructions")
         return f"给 Codex / Claude Code 的提示词\n{prompt}\n\n" + json.dumps(
             handoff, ensure_ascii=False, indent=2,

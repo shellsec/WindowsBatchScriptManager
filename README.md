@@ -91,6 +91,8 @@ SSH 和 SFTP 默认共用 TCP 22 端口。OpenSSH 运行时，可在「远程运
 
 Windows 网卡上的公网 IPv4 会列在 `publicAddresses`，并用于生成 SSH/SFTP 命令。能否从外网连接取决于网络配置。
 
+WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`。它是公网出口地址，外网接入地址和端口仍需确认。提示词也说明了如何输出开发机的 `.pub` 公钥并导入 WBSM。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。
