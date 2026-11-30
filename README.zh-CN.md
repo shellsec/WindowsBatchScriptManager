@@ -89,6 +89,8 @@ SSH 和 SFTP 默认共用 TCP 22 端口。OpenSSH 运行时，可在「远程运
 
 首次启用和修改端口后，「复制 AI 接入信息」使用同一套字段和顺序，并保留完整的 `aiInstructions` 提示词。修改端口会同步更新 SSH 和 SFTP 命令。
 
+Windows 网卡上的公网 IPv4 会列在 `publicAddresses`，并用于生成 SSH/SFTP 命令。能否从外网连接取决于网络配置。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。

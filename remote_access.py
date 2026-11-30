@@ -3,6 +3,7 @@
 import base64
 import ctypes
 from ctypes import wintypes
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -121,19 +122,25 @@ def _load_connection_info():
             if not item[4][0].startswith(("127.", "169.254."))
         ))
         if addresses:
-            info["addresses"] = addresses
+            info["addresses"] = list(dict.fromkeys([*info.get("addresses", []), *addresses]))
     except OSError:
         pass
     return info
 
 
 def _connection_handoff(connection):
-    hosts = connection.get("addresses") or [connection["host"]]
+    addresses = connection.get("addresses") or []
+    hosts = addresses or [connection["host"]]
+    public_addresses = [
+        address for address in addresses
+        if ipaddress.IPv4Address(address).is_global and not ipaddress.IPv4Address(address).is_multicast
+    ]
     ports = connection.get("ports") or [22]
     account = connection["account"]
     return {
         "host": connection["host"],
-        "addresses": connection.get("addresses") or [],
+        "addresses": addresses,
+        "publicAddresses": public_addresses,
         "account": account,
         "enabled": connection.get("enabled", False),
         "ports": ports,
@@ -145,7 +152,7 @@ def _connection_handoff(connection):
         "sftpCommands": [f"sftp -P {port} {account}@{host}" for host in hosts for port in ports],
         "aiInstructions": (
             f"请连接 Windows 主机 {connection['host']}，使用账号 {account}。"
-            "从 sshCommands 选择开发机可达的地址，先核对 hostKeyFingerprints 中的主机密钥指纹，"
+            "从 sshCommands 选择开发机可达的地址，publicAddresses 为网卡上的公网 IPv4，先核对 hostKeyFingerprints 中的主机密钥指纹，"
             "再用 SSH 执行只读 PowerShell 命令（例如 hostname），并用 sftpCommands 验证文件连接。"
             "优先使用开发机已授权的 SSH 密钥。如需密码，请让操作者在本地终端提示中输入。"
             "验证通过后继续我交代的任务，并报告执行结果。"

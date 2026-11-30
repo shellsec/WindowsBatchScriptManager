@@ -89,6 +89,8 @@ SSH and SFTP share TCP port 22 by default. In **Remote Access → Change Port**,
 
 Enabling Remote Access and changing the port use the same **Copy AI Connection** format. The copied JSON retains the full `aiInstructions` prompt, and changing the port updates the port and both connection commands.
 
+Public IPv4 addresses configured on Windows network adapters appear in `publicAddresses` and the generated commands. Internet reachability depends on network configuration.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.
