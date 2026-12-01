@@ -113,6 +113,10 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 「复制 AI 接入信息」可附上当前授权公钥的指纹和备注，供开发机匹配密钥。Windows 可能提示管理员授权。「授权目录」显示当前账号，支持确认后移除选中的外部盘根规则。
 
+### 实际场景：Codex 和 Claude Code 复用公钥
+
+把同一份「复制 AI 接入信息」发给 Codex 或 Claude Code。AI 按 `authorizedKeys` 的指纹匹配开发机本地或 SSH 代理里的密钥。若日志显示 `Server accepts key`，但客户端未完成签名，先在开发机本地解锁私钥再重试。如果没有可用的已授权密钥，只需把开发机的 `.pub` 公钥导入 WBSM。登录后用 `hostname` 和 SFTP 的 `pwd` 验证连接，再单独验证实际项目目录的访问权限。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。

@@ -113,6 +113,10 @@ Use **Revoke All WBSM Grants** to remove directory grants managed by WBSM. **Rev
 
 Copy AI Connection can include current authorized public-key fingerprints and comments for local key matching. Windows may prompt for administrator approval. Directory Access displays the account and can remove a selected external drive-root rule after confirmation.
 
+### Practical example: reuse a key across AI tools
+
+Give Codex or Claude Code the same **Copy AI Connection** output. The `authorizedKeys` fingerprints let each tool check whether its local SSH client or agent can use an authorized key. If the SSH log says `Server accepts key` but the client cannot sign, unlock the private key on the development machine and retry. If no authorized key is usable, import only the development machine’s `.pub` key in WBSM. After login, verify SSH with `hostname` and SFTP with `pwd`, then check the actual project directory separately.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.
