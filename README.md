@@ -13,6 +13,12 @@
 
 ![简体中文界面展示任务列表和 HTTP 返回结果](docs/screenshots/zh-CN.jpg)
 
+### WBSM 在 AI 工作流里的三种用法
+
+1. **让 AI 远程操作 Windows。** Codex 或 Claude Code 运行在开发机，通过 WBSM 启用的 SSH/SFTP 连接 Windows，执行 PowerShell 命令、传文件和部署代码。可访问范围由 Windows 登录账号和目录权限决定。
+2. **在 Windows 上运行 AI。** Codex 或 Claude Code 与 WBSM 在同一台 Windows 机器上运行。启用 API/MCP 后，AI 可连接本机 MCP 地址管理 WBSM 任务，无需经过 SSH。
+3. **把 WBSM 接到自建 Agent。** 外部 Agent 通过 MCP 查询任务状态、查看日志、启动或停止已配置的任务。WBSM 提供任务工具，Agent 框架负责决策、审批和执行流程。
+
 ## 适合哪些场景
 
 两大用途：在 Windows 上管理持续运行的脚本任务，以及让 AI 通过 SSH/SFTP 部署和维护机器。两者可以独立使用。

@@ -13,6 +13,12 @@ Manage batch, Python, Node.js, and PowerShell tasks from a Windows desktop app. 
 
 ![English desktop app showing tasks and an HTTP response](docs/screenshots/en-US.jpg?v=1.3.7)
 
+### Three ways to use WBSM in an AI workflow
+
+1. **Operate Windows remotely.** Run Codex or Claude Code on your development machine. Enable SSH/SFTP in WBSM so the AI can run PowerShell commands, transfer files, and deploy code on Windows. The Windows account and directory permissions determine its access.
+2. **Run the AI on Windows.** Run Codex or Claude Code alongside WBSM on the same Windows machine. Enable API/MCP and point the AI to the local MCP endpoint to manage WBSM tasks directly.
+3. **Connect a custom agent to WBSM.** An external agent can use MCP to check task status, read logs, and start or stop configured tasks. WBSM provides the task tools. The agent framework handles decisions, approvals, and execution flow.
+
 ## When WBSM helps
 
 Two main uses: manage ongoing script tasks on Windows, and give an AI agent SSH/SFTP access for deployment and maintenance. Use either independently.
