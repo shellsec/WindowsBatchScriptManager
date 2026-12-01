@@ -438,8 +438,11 @@ function Manage-DeploymentKeys($Request) {
     $file = Join-Path $sshData 'wbsm-deploy_authorized_keys'
     $lines = @(if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::ReadAllLines($file) })
     $rows = @(Get-DeploymentKeyRows $lines)
-    if ($Request.action -eq 'key-revoke') {
-        $selected = @($rows | Where-Object { $_.fingerprint -ceq $Request.fingerprint })
+    if ($Request.action -in 'key-revoke', 'key-revoke-all') {
+        $selected = if ($Request.action -eq 'key-revoke-all') { $rows } else {
+            @($rows | Where-Object { $_.fingerprint -ceq $Request.fingerprint })
+        }
+        $selected = @($selected | Where-Object { $_ })
         if (-not $selected.Count) { throw 'This public key is no longer authorized.' }
         $indices = @($selected | ForEach-Object { $_.index })
         $remaining = @(for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -543,11 +546,11 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-revoke', 'list-directories', 'grant-directory', 'revoke-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-revoke', 'list-directories', 'grant-directory', 'revoke-directory' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-revoke', 'key-revoke-all', 'list-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-revoke', 'key-revoke-all', 'list-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
     }
-    if ($request.action -in 'key-list', 'key-revoke') {
+    if ($request.action -in 'key-list', 'key-revoke', 'key-revoke-all') {
         Write-Result (Manage-DeploymentKeys $request)
         exit 0
     }
@@ -555,6 +558,23 @@ try {
         try { $directoryList = Get-DeploymentDirectoryList $request $user }
         catch { throw "Could not read directory ACLs: $($_.Exception.Message)" }
         Write-Result $directoryList
+        exit 0
+    }
+    if ($request.action -eq 'revoke-all-directories') {
+        if ($request.account -ne $account) { throw 'The remote account changed. Refresh and try again.' }
+        $failures = @()
+        foreach ($grant in @(Get-DirectoryGrants ([string]$user.SID))) {
+            try {
+                Set-DeploymentDirectoryGrant @{ action = 'revoke-directory'; path = $grant.path; account = $account } $user | Out-Null
+            } catch {
+                $failures += "$($grant.path): $($_.Exception.Message)"
+            }
+        }
+        $json = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
+        $info = @{}
+        foreach ($property in (Read-WbsmJson $json 'ConnectionInfo').PSObject.Properties) { $info[$property.Name] = $property.Value }
+        if ($failures.Count) { $info.error = 'Some directory grants could not be revoked: ' + ($failures -join '; ') }
+        Write-Result $info
         exit 0
     }
     if ($request.action -in 'grant-directory', 'revoke-directory') {

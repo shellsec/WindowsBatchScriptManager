@@ -109,6 +109,8 @@ Directory Access lists saved WBSM grants and direct grants for the remote accoun
 
 Manage Keys can copy a public key alone or with AI instructions. Directory Access still shows readable drive-root rules if saved grant history is unavailable.
 
+Use **Revoke All WBSM Grants** to remove directory grants managed by WBSM. **Revoke All Keys** removes the listed keys for new logins. Both operations require confirmation.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

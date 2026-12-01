@@ -265,8 +265,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 show_result("远程账号已禁用 / Remote account disabled.")
             else:
                 show_result("尚无保存的接入信息，请点击启用 / No saved connection information. Click Enable.")
-        elif action in ("key-list", "key-revoke"):
-            if action == "key-revoke" and not result.get("error"):
+        elif action in ("key-list", "key-revoke", "key-revoke-all"):
+            if action in ("key-revoke", "key-revoke-all") and not result.get("error"):
                 show_result(connection_summary(connection))
             if result.get("error"):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
@@ -335,7 +335,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ports = connection.get("ports") or []
         port_status.set("SSH/SFTP: " + (", ".join(map(str, ports)) if ports else "22 (default)" if status == "Missing" else "—"))
         change_port.state(["!disabled"] if status == "Running" and len(ports) == 1 else ["disabled"])
-        if action in ("port", "grant-directory", "revoke-directory") and result.get("error"):
+        if action in ("port", "grant-directory", "revoke-directory", "revoke-all-directories") and result.get("error"):
             messagebox.showerror(dialog.title(), result["error"], parent=dialog)
         copy_button.state(["!disabled"] if connection else ["disabled"])
         copy_ssh.state(["!disabled"] if connection else ["disabled"])
@@ -366,7 +366,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
         if action == "status" or action.startswith("service-"):
             service_status.set("OpenSSH: 正在处理 / Working")
-        elif action not in ("key-list", "key-revoke", "list-directories"):
+        elif action not in ("key-list", "key-revoke", "key-revoke-all", "list-directories"):
             show_result("等待管理员授权 / Waiting for administrator approval.")
 
         def run():
@@ -443,6 +443,15 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 editor.destroy()
                 start("revoke-directory", path=path, account=connection["account"])
 
+        def revoke_all():
+            if messagebox.askokcancel(
+                editor.title(),
+                "撤销全部 WBSM 目录授权？外部规则保留。\nRevoke all WBSM directory grants? External rules are kept.",
+                parent=editor, default=messagebox.CANCEL,
+            ):
+                editor.destroy()
+                start("revoke-all-directories", account=connection["account"])
+
         def add_grant():
             editor.destroy()
             choose_directory_grant()
@@ -452,6 +461,10 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ttk.Button(actions, text="新增授权 / Add Grant", command=add_grant).pack(side="left")
         revoke_button = ttk.Button(actions, text="撤销选中 / Revoke Selected", command=revoke_selected)
         revoke_button.pack(side="left", padx=6)
+        revoke_all_button = ttk.Button(actions, text="撤销全部 WBSM 授权 / Revoke All WBSM Grants", command=revoke_all)
+        revoke_all_button.pack(side="left")
+        if not grants:
+            revoke_all_button.state(["disabled"])
         revoke_button.state(["disabled"])
         table.bind("<<TreeviewSelect>>", lambda _: revoke_button.state(
             ["!disabled"] if any(row in grants for row in table.selection()) else ["disabled"]
@@ -559,11 +572,25 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 editor.destroy()
                 start("key-revoke", account=connection["account"], fingerprint=fingerprint)
 
+        def revoke_all():
+            if messagebox.askokcancel(
+                editor.title(),
+                "撤销全部公钥的新登录权限？已有会话可继续使用。\n"
+                "Revoke all listed public keys for new logins? Existing sessions continue.",
+                parent=editor, default=messagebox.CANCEL,
+            ):
+                editor.destroy()
+                start("key-revoke-all", account=connection["account"])
+
         actions = ttk.Frame(editor)
         actions.pack(fill="x", padx=8, pady=(0, 8))
         ttk.Button(actions, text="导入公钥 / Import Key", command=import_key).pack(side="left")
         revoke = ttk.Button(actions, text="撤销选中 / Revoke Selected", command=revoke_selected)
         revoke.pack(side="left", padx=6)
+        revoke_all_button = ttk.Button(actions, text="撤销全部公钥 / Revoke All Keys", command=revoke_all)
+        revoke_all_button.pack(side="left", padx=(0, 6))
+        if not keys:
+            revoke_all_button.state(["disabled"])
         copy_key = ttk.Button(actions, text="复制公钥 / Copy Public Key", command=copy_selected_key)
         copy_key.pack(side="left")
         copy_key_ai = ttk.Button(actions, text="复制公钥给 AI / Copy Key for AI", command=copy_key_for_ai)
