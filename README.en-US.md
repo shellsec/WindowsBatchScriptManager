@@ -113,13 +113,21 @@ Use **Revoke All WBSM Grants** to remove directory grants managed by WBSM. **Rev
 
 Copy AI Connection can include current authorized public-key fingerprints and comments for local key matching. Windows may prompt for administrator approval. Directory Access displays the account and can remove a selected external drive-root rule after confirmation.
 
-### Practical example: reuse a key across AI tools
+### First-time setup
 
-Give Codex or Claude Code the same **Copy AI Connection** output. The `authorizedKeys` fingerprints let each tool check whether its local SSH client or agent can use an authorized key. If the SSH log says `Server accepts key` but the client cannot sign, unlock the private key on the development machine and retry. If no authorized key is usable, import only the development machine’s `.pub` key in WBSM. After login, verify SSH with `hostname` and SFTP with `pwd`, then check the actual project directory separately.
+1. Open **Remote Access → Enable** on the Windows target and confirm the address and port your development machine can reach.
+2. Click **Copy AI Connection** and paste the clipboard JSON into Codex or Claude Code. Invite it to verify the server fingerprint and match its local SSH key.
+3. If no authorized key is usable, paste the development machine’s `.pub` into **Remote Access → Manage Keys → Import Key**. Retry with the same key. Verify SSH with `hostname`, SFTP with `pwd`, and access to the actual project directory separately.
 
-**Copy from the button.** Click **Copy AI Connection** and paste the clipboard JSON. The on-screen preview does not load authorized keys. When the button reads them successfully, `authorizedKeys` lists their fingerprints and comments. If you choose to copy only the basic connection details after a read failure, the field is omitted.
+### Day-to-day use
 
-**For internet access.** If the generated commands point to a private address, include the verified external host and port with the JSON. For example: “Use only the verified public SSH/SFTP endpoint `203.0.113.10:5020`; skip the private address.” `outboundPublicIp` is an egress address, so confirm the inbound endpoint separately.
+Send the AI the copied connection details and your task. Codex and Claude Code can reuse the same authorized key if both can access it on the development machine. Successful reads include the authorized fingerprints and comments in `authorizedKeys`. The window preview shows basic connection details. If the key list cannot be read, the basic clipboard option also omits that field.
+
+For an internet connection, include the verified external endpoint when the generated commands use a private address. Example: “Use only the verified public SSH/SFTP endpoint `203.0.113.10:5020`; skip the private address.” Confirm the inbound endpoint separately from the detected egress address `outboundPublicIp`.
+
+### Changing development machines or keys
+
+If SSH reports `Server accepts key` but the client cannot sign, unlock the private key locally or load it into an SSH agent the client can use. If the new environment cannot use an authorized key, import its `.pub` once. Verify the replacement before revoking a retired key.
 
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
