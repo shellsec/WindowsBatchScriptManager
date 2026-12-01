@@ -276,7 +276,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
             if result.get("error"):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
             else:
-                dialog.after_idle(lambda: manage_directory_grants(result.get("directories") or []))
+                dialog.after_idle(lambda: manage_directory_grants(result))
         elif action == "grant-directory" and result.get("directoryGrantConflict"):
             conflict = result["directoryGrantConflict"]
             target = f"{conflict['account']} → {conflict['path']}"
@@ -391,7 +391,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
             return
         start(action)
 
-    def manage_directory_grants(entries):
+    def manage_directory_grants(result):
+        entries = result.get("directories") or []
         editor = tk.Toplevel(dialog)
         editor.title("授权目录 / Directory Access")
         editor.transient(dialog)
@@ -420,6 +421,16 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         if not entries:
             ttk.Label(editor, text="未找到已记录的授权或盘根目录规则 / No recorded grants or drive root rules").grid(
                 row=2, column=0, sticky="w", padx=8, pady=(0, 8),
+            )
+
+        warnings = []
+        if result.get("historyError"):
+            warnings.append("WBSM 历史授权暂不可用 / Saved grants unavailable: " + result["historyError"])
+        if result.get("unreadableDrives"):
+            warnings.append("无法读取盘根权限 / Drive ACL unavailable: " + ", ".join(result["unreadableDrives"]))
+        if warnings:
+            ttk.Label(editor, text="\n".join(warnings), wraplength=560).grid(
+                row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8),
             )
 
         def revoke_selected():
@@ -505,8 +516,31 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         table.column("comment", width=190)
         table.column("fingerprint", width=405)
         table.pack(fill="both", expand=True, padx=8, pady=8)
+        keys_by_row = {}
         for key in keys:
-            table.insert("", "end", values=(key.get("comment") or "—", key["fingerprint"]))
+            row = table.insert("", "end", values=(key.get("comment") or "—", key["fingerprint"]))
+            keys_by_row[row] = key
+
+        def copy_selected_key():
+            selected = table.selection()
+            if selected:
+                copy_text(keys_by_row[selected[0]].get("publicKey"))
+
+        def copy_key_for_ai():
+            selected = table.selection()
+            key = keys_by_row[selected[0]] if selected else {}
+            public_key = key.get("publicKey")
+            if not public_key:
+                return
+            copy_text(
+                f"这是 Windows 主机 {connection['host']} 为账号 {connection['account']} 授权的一把 SSH 公钥。\n"
+                f"公钥指纹：{key['fingerprint']}\n"
+                "请核对开发机上哪把 SSH 密钥与此公钥匹配。若有对应的私钥，"
+                "请在本机为 SSH 和 SFTP 指定这把密钥，并在连接前核对服务器主机指纹。"
+                "若没有对应私钥，请回传你实际要使用的一行 .pub 公钥，供我在 WBSM 导入。"
+                "不要输出私钥。主机地址和端口以我提供的 AI 接入信息为准。\n\n"
+                f"{public_key}"
+            )
 
         def import_key():
             editor.destroy()
@@ -530,8 +564,20 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ttk.Button(actions, text="导入公钥 / Import Key", command=import_key).pack(side="left")
         revoke = ttk.Button(actions, text="撤销选中 / Revoke Selected", command=revoke_selected)
         revoke.pack(side="left", padx=6)
-        revoke.state(["disabled"])
-        table.bind("<<TreeviewSelect>>", lambda _: revoke.state(["!disabled"] if table.selection() else ["disabled"]))
+        copy_key = ttk.Button(actions, text="复制公钥 / Copy Public Key", command=copy_selected_key)
+        copy_key.pack(side="left")
+        copy_key_ai = ttk.Button(actions, text="复制公钥给 AI / Copy Key for AI", command=copy_key_for_ai)
+        copy_key_ai.pack(side="left", padx=6)
+
+        def update_key_actions(event=None):
+            selected = table.selection()
+            revoke.state(["!disabled"] if selected else ["disabled"])
+            can_copy = selected and keys_by_row[selected[0]].get("publicKey")
+            for button in (copy_key, copy_key_ai):
+                button.state(["!disabled"] if can_copy else ["disabled"])
+
+        update_key_actions()
+        table.bind("<<TreeviewSelect>>", update_key_actions)
 
     def select_public_key():
         editor = tk.Toplevel(dialog)

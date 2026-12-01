@@ -184,23 +184,34 @@ function Get-DeploymentDirectoryList($Request, $User) {
     if ($Request.account -ne $User.Name) { throw 'The remote account changed. Refresh and try again.' }
     $sid = [string]$User.SID
     $rows = @{}
-    foreach ($grant in @(Get-DirectoryGrants $sid)) {
-        $rows[$grant.path] = @{ path = $grant.path; permission = $grant.permission; source = 'wbsm' }
+    $historyError = $null
+    try {
+        foreach ($grant in @(Get-DirectoryGrants $sid)) {
+            $rows[$grant.path] = @{ path = $grant.path; permission = $grant.permission; source = 'wbsm' }
+        }
+    } catch {
+        $rows.Clear()
+        $historyError = $_.Exception.Message
     }
+    $unreadableDrives = @()
     foreach ($drive in [IO.DriveInfo]::GetDrives()) {
         if ($drive.DriveType -ne 'Fixed' -or -not $drive.IsReady -or $rows.ContainsKey($drive.Name)) { continue }
-        try { $acl = Get-Acl -LiteralPath $drive.Name } catch { continue }
-        $rule = New-DirectoryRule $sid 'ReadAndExecute'
-        $rights = 0
-        foreach ($existing in @(Find-DirectoryRule $acl $rule)) { $rights = $rights -bor [int]$existing.FileSystemRights }
-        if (-not $rights) { continue }
-        $modify = [int](New-DirectoryRule $sid 'Modify').FileSystemRights
-        $read = [int]$rule.FileSystemRights
-        $permission = if (($rights -band $modify) -eq $modify) { 'modify' }
-            elseif (($rights -band $read) -eq $read) { 'read' } else { 'custom' }
-        $rows[$drive.Name] = @{ path = $drive.Name; permission = $permission; source = 'external' }
+        try {
+            $acl = Get-Acl -LiteralPath $drive.Name
+            $rule = New-DirectoryRule $sid 'ReadAndExecute'
+            $rights = 0
+            foreach ($existing in @(Find-DirectoryRule $acl $rule)) { $rights = $rights -bor [int]$existing.FileSystemRights }
+            if (-not $rights) { continue }
+            $modify = [int](New-DirectoryRule $sid 'Modify').FileSystemRights
+            $read = [int]$rule.FileSystemRights
+            $permission = if (($rights -band $modify) -eq $modify) { 'modify' }
+                elseif (($rights -band $read) -eq $read) { 'read' } else { 'custom' }
+            $rows[$drive.Name] = @{ path = $drive.Name; permission = $permission; source = 'external' }
+        } catch {
+            $unreadableDrives += $drive.Name
+        }
     }
-    @{ directories = @($rows.Values | Sort-Object -Property { $_.path }) }
+    @{ directories = @($rows.Values | Sort-Object -Property { $_.path }); historyError = $historyError; unreadableDrives = $unreadableDrives }
 }
 
 function Set-DeploymentDirectoryGrant($Request, $User) {
@@ -407,7 +418,7 @@ function Get-DeploymentKeyRows([string[]]$Lines) {
             if ($Lines[$i] -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))[ \t]+([A-Za-z0-9+/]+={0,2})(?:[ \t]+(.*))?$') { continue }
             try { $blob = [Convert]::FromBase64String($Matches[2]) } catch { continue }
             $fingerprint = 'SHA256:' + [Convert]::ToBase64String($hash.ComputeHash($blob)).TrimEnd('=')
-            @{ index = $i; fingerprint = $fingerprint; comment = [string]$Matches[3] }
+            @{ index = $i; fingerprint = $fingerprint; comment = [string]$Matches[3]; publicKey = $Lines[$i] }
         }
     } finally { $hash.Dispose() }
 }
@@ -429,7 +440,7 @@ function Manage-DeploymentKeys($Request) {
     }
     @{
         keys = @($rows | Group-Object -Property { $_.fingerprint } -CaseSensitive | ForEach-Object {
-            @{ fingerprint = $_.Name; comment = $_.Group[0].comment }
+            @{ fingerprint = $_.Name; comment = $_.Group[0].comment; publicKey = $_.Group[0].publicKey }
         })
     }
 }

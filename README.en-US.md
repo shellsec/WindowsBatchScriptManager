@@ -107,6 +107,8 @@ Directory grants remain readable from older records. A JSON parsing error now id
 
 Directory Access lists saved WBSM grants and direct grants for the remote account at fixed-drive roots. External rules are labeled and can be managed in Windows Security.
 
+Manage Keys can copy a public key alone or with AI instructions. Directory Access still shows readable drive-root rules if saved grant history is unavailable.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.
