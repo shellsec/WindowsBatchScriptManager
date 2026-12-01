@@ -103,6 +103,8 @@ Under **Remote Access → Manage Keys**, view key comments and fingerprints, imp
 
 Directory Access can supplement an existing compatible Windows permission rule. Revoking restores the original rights when the rule still matches the one applied by WBSM.
 
+Directory grants remain readable from older records. A JSON parsing error now identifies the affected record or request.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

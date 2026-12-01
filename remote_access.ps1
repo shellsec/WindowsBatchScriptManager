@@ -127,9 +127,27 @@ function Save-ConnectionInfo([hashtable]$Info) {
         -Value ($Info | ConvertTo-Json -Depth 5 -Compress) | Out-Null
 }
 
+function Read-WbsmJson([string]$Json, [string]$Source) {
+    try {
+        ConvertFrom-Json -InputObject $Json.TrimStart([char]0xFEFF) -ErrorAction Stop
+    } catch {
+        throw "Invalid JSON in ${Source}: $($_.Exception.Message)"
+    }
+}
+
 function Get-DirectoryGrants([string]$Sid) {
     $json = (Get-ItemProperty -LiteralPath $registry -Name DirectoryGrants -ErrorAction SilentlyContinue).DirectoryGrants
-    if ($json) { @($json | ConvertFrom-Json) | Where-Object { $_.sid -eq $Sid } }
+    if (-not $json) { return }
+    $json = ([string]$json).Trim().TrimStart([char]0xFEFF).TrimStart()
+    if ($json.StartsWith('[')) {
+        # Use an object root for compatibility with older Windows PowerShell.
+        $json = '{"grants":' + $json + '}'
+    }
+    $record = Read-WbsmJson $json 'DirectoryGrants'
+    if (-not $record -or -not $record.PSObject.Properties['grants']) {
+        throw 'Invalid directory grant record in DirectoryGrants.'
+    }
+    @($record.grants) | Where-Object { $_.sid -eq $Sid }
 }
 
 function New-DirectoryRule([string]$Sid, $Rights) {
@@ -180,7 +198,8 @@ function Set-DeploymentDirectoryGrant($Request, $User) {
     $sid = [string]$User.SID
     $json = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
     $info = @{}
-    foreach ($property in ($json | ConvertFrom-Json).PSObject.Properties) { $info[$property.Name] = $property.Value }
+    $savedInfo = Read-WbsmJson $json 'ConnectionInfo'
+    foreach ($property in $savedInfo.PSObject.Properties) { $info[$property.Name] = $property.Value }
     if (-not $info.enabled -or $info.account -ne $User.Name) { throw 'Refresh remote access before granting directory permissions.' }
     $grants = @(Get-DirectoryGrants $sid)
     $previous = $grants | Where-Object path -eq $path | Select-Object -First 1
@@ -217,11 +236,11 @@ function Set-DeploymentDirectoryGrant($Request, $User) {
         }
         Save-ConnectionInfo $info
         New-ItemProperty -LiteralPath $registry -Name DirectoryGrants -PropertyType String -Force `
-            -Value (ConvertTo-Json -InputObject $updated -Compress) | Out-Null
+            -Value (ConvertTo-Json -InputObject @{ grants = @($updated) } -Depth 5 -Compress) | Out-Null
     } catch {
         Set-Acl -LiteralPath $path -AclObject $original
         $old = @{}
-        foreach ($property in ($json | ConvertFrom-Json).PSObject.Properties) { $old[$property.Name] = $property.Value }
+        foreach ($property in $savedInfo.PSObject.Properties) { $old[$property.Name] = $property.Value }
         Save-ConnectionInfo $old
         throw
     }
@@ -446,7 +465,7 @@ public static class WbsmAccountRename {
 }
 
 try {
-    $request = Get-Content -LiteralPath $RequestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $request = Read-WbsmJson (Get-Content -LiteralPath $RequestPath -Raw -Encoding UTF8) 'remote access request'
     if ($request.action -eq 'port') {
         Write-Result (Set-SharedPort $request)
         exit 0
