@@ -111,6 +111,8 @@ Manage Keys can copy a public key alone or with AI instructions. Directory Acces
 
 Use **Revoke All WBSM Grants** to remove directory grants managed by WBSM. **Revoke All Keys** removes the listed keys for new logins. Both operations require confirmation.
 
+Copy AI Connection can include current authorized public-key fingerprints and comments for local key matching. Windows may prompt for administrator approval. Directory Access displays the account and can remove a selected external drive-root rule after confirmation.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

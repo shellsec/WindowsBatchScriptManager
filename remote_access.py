@@ -165,9 +165,13 @@ def _connection_handoff(connection, detected_public_ip=None):
             "并提示检查公网入口、端口映射、云安全组和 Windows 防火墙是否允许开发机的来源 IP。"
             "outboundPublicIp 是公网出口；使用前请确认对外的 SSH 地址和端口。"
             "\n\nTCP 连通后核对 hostKeyFingerprints。指纹不匹配或无法核对时，停止并报告。"
-            "优先使用已授权的 SSH 密钥。若公钥认证失败且开发机有对应的 .pub 文件，请只回传该公钥，"
-            "请操作者在「远程运维 → 管理公钥 → 导入公钥」中粘贴，导入后用同一把密钥重试。"
-            "如需密码，使用随附密码，或请操作者在本地 SSH 提示中输入。报告中省略密码和私钥。"
+            "如有 authorizedKeys，用其中的公钥指纹匹配开发机本地或 ssh-agent 中的密钥，再指定匹配的密钥连接。若日志出现 Server accepts key，但客户端未完成签名，"
+            "请先检查开发机能否读取并解锁对应私钥，或当前 SSH 客户端能否使用已加载该密钥的 ssh-agent。"
+            "若需私钥口令，请操作者在开发机本地输入，再用同一把密钥复测 SSH 和 SFTP。"
+            "若密钥尚未授权，或原私钥无法找回或解锁，请回传实际要使用的一行 .pub 公钥，"
+            "请操作者在「远程运维 → 管理公钥 → 导入公钥」中粘贴。"
+            "如需 Windows 账号密码，使用随附密码，或请操作者在本地 SSH 提示中输入。"
+            "报告中省略私钥、私钥口令和密码。"
             "\n\n登录后用 SSH 执行 hostname，用 SFTP 执行 pwd。两项通过后继续我交代的任务。"
             "失败时报告试过的入口、失败阶段和操作者下一步要做什么。"
             "文件操作权限不足时，报告具体路径和所需权限，请操作者在 WBSM 授权。"
@@ -227,7 +231,15 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         )
 
     def copy_connection():
+        start("key-list-for-copy", account=connection["account"])
+
+    def copy_connection_result(keys):
         handoff = _connection_handoff(connection, get_public_ip())
+        if keys is not None:
+            handoff["authorizedKeys"] = [
+                {"fingerprint": key["fingerprint"], "comment": key.get("comment") or ""}
+                for key in keys
+            ]
         if current_password:
             handoff["password"] = current_password
         copy_text(json.dumps(handoff, ensure_ascii=False, indent=2))
@@ -265,6 +277,18 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 show_result("远程账号已禁用 / Remote account disabled.")
             else:
                 show_result("尚无保存的接入信息，请点击启用 / No saved connection information. Click Enable.")
+        elif action == "key-list-for-copy":
+            if result.get("error"):
+                if messagebox.askyesno(
+                    dialog.title(),
+                    "无法读取授权公钥。是否继续复制基础接入信息？\n"
+                    "Could not read authorized keys. Copy the connection details anyway?\n\n"
+                    + result["error"],
+                    parent=dialog,
+                ):
+                    copy_connection_result(None)
+            else:
+                copy_connection_result(result.get("keys") or [])
         elif action in ("key-list", "key-revoke", "key-revoke-all"):
             if action in ("key-revoke", "key-revoke-all") and not result.get("error"):
                 show_result(connection_summary(connection))
@@ -272,7 +296,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
             else:
                 dialog.after_idle(lambda: manage_public_keys(result.get("keys") or []))
-        elif action == "list-directories":
+        elif action in ("list-directories", "remove-external-drive-rule"):
             if result.get("error"):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
             else:
@@ -366,7 +390,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
         if action == "status" or action.startswith("service-"):
             service_status.set("OpenSSH: 正在处理 / Working")
-        elif action not in ("key-list", "key-revoke", "key-revoke-all", "list-directories"):
+        elif action not in ("key-list", "key-list-for-copy", "key-revoke", "key-revoke-all", "list-directories", "remove-external-drive-rule"):
             show_result("等待管理员授权 / Waiting for administrator approval.")
 
         def run():
@@ -394,7 +418,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     def manage_directory_grants(result):
         entries = result.get("directories") or []
         editor = tk.Toplevel(dialog)
-        editor.title("授权目录 / Directory Access")
+        editor.title(f"授权目录 / Directory Access — {connection['account']}")
         editor.transient(dialog)
         editor.grab_set()
         editor.columnconfigure(0, weight=1)
@@ -411,6 +435,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         scrollbar.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=8)
         table.configure(yscrollcommand=scrollbar.set)
         grants = {}
+        external_rules = {}
         labels = {"read": "只读 / Read only", "modify": "可修改 / Modify", "custom": "自定义 / Custom"}
         for entry in entries:
             managed = entry["source"] == "wbsm"
@@ -418,6 +443,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
             row = table.insert("", "end", values=(entry["path"], labels.get(entry["permission"], "—"), label))
             if managed:
                 grants[row] = entry["path"]
+            elif entry.get("removable"):
+                external_rules[row] = entry
         if not entries:
             ttk.Label(editor, text="未找到已记录的授权或盘根目录规则 / No recorded grants or drive root rules").grid(
                 row=2, column=0, sticky="w", padx=8, pady=(0, 8),
@@ -443,6 +470,24 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 editor.destroy()
                 start("revoke-directory", path=path, account=connection["account"])
 
+        def remove_external():
+            selected = table.selection()
+            rule = external_rules.get(selected[0]) if selected else None
+            if not rule:
+                return
+            account = connection["account"]
+            permission = labels.get(rule["permission"], rule["permission"])
+            if messagebox.askokcancel(
+                editor.title(),
+                f"移除此 Windows 权限规则？ / Remove this Windows permission rule?\n\n"
+                f"{account} → {rule['path']}\n{permission}\n\n"
+                "继承该规则的子项也会失去这项授权。\nChild items will lose access inherited from this rule.",
+                parent=editor, default=messagebox.CANCEL,
+            ):
+                editor.destroy()
+                start("remove-external-drive-rule", account=account, path=rule["path"],
+                      sid=rule["sid"], rights=rule["rights"])
+
         def revoke_all():
             if messagebox.askokcancel(
                 editor.title(),
@@ -466,9 +511,17 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         if not grants:
             revoke_all_button.state(["disabled"])
         revoke_button.state(["disabled"])
-        table.bind("<<TreeviewSelect>>", lambda _: revoke_button.state(
-            ["!disabled"] if any(row in grants for row in table.selection()) else ["disabled"]
-        ))
+        external_button = ttk.Button(editor, text="移除外部规则 / Remove External Rule", command=remove_external)
+        external_button.grid(row=4, column=0, sticky="w", padx=8, pady=(0, 8))
+        external_button.state(["disabled"])
+
+        def update_directory_actions(event=None):
+            selected = table.selection()
+            row = selected[0] if selected else None
+            revoke_button.state(["!disabled"] if row in grants else ["disabled"])
+            external_button.state(["!disabled"] if row in external_rules else ["disabled"])
+
+        table.bind("<<TreeviewSelect>>", update_directory_actions)
 
     def choose_directory_grant():
         path = filedialog.askdirectory(parent=dialog, mustexist=True, title="选择文件夹或磁盘 / Choose a folder or drive")
@@ -550,8 +603,10 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 f"公钥指纹：{key['fingerprint']}\n"
                 "请核对开发机上哪把 SSH 密钥与此公钥匹配。若有对应的私钥，"
                 "请在本机为 SSH 和 SFTP 指定这把密钥，并在连接前核对服务器主机指纹。"
-                "若没有对应私钥，请回传你实际要使用的一行 .pub 公钥，供我在 WBSM 导入。"
-                "不要输出私钥。主机地址和端口以我提供的 AI 接入信息为准。\n\n"
+                "如果日志显示 Server accepts key 但客户端未完成签名，请检查本机私钥是否已解锁，"
+                "以及当前 SSH 客户端能否使用已加载密钥的 ssh-agent。需要私钥口令时，请我在开发机本地输入。"
+                "若没有可用的对应私钥，请回传你实际要使用的一行 .pub 公钥，供我在 WBSM 导入。"
+                "不要输出私钥、私钥口令或登录密码。主机地址和端口以我提供的 AI 接入信息为准。\n\n"
                 f"{public_key}"
             )
 

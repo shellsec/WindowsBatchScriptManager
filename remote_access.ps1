@@ -210,18 +210,36 @@ function Get-DeploymentDirectoryList($Request, $User) {
             $acl = Get-Acl -LiteralPath $drive.Name
             $rule = New-DirectoryRule $sid 'ReadAndExecute'
             $rights = 0
-            foreach ($existing in @(Find-DirectoryRule $acl $rule)) { $rights = $rights -bor [int]$existing.FileSystemRights }
+            $external = @(Find-DirectoryRule $acl $rule)
+            foreach ($existing in $external) { $rights = $rights -bor [int]$existing.FileSystemRights }
             if (-not $rights) { continue }
             $modify = [int](New-DirectoryRule $sid 'Modify').FileSystemRights
             $read = [int]$rule.FileSystemRights
             $permission = if (($rights -band $modify) -eq $modify) { 'modify' }
                 elseif (($rights -band $read) -eq $read) { 'read' } else { 'custom' }
-            $rows[$drive.Name] = @{ path = $drive.Name; permission = $permission; source = 'external' }
+            $rows[$drive.Name] = @{ path = $drive.Name; permission = $permission; source = 'external'; removable = (-not $historyError -and $external.Count -eq 1); rights = $rights; sid = $sid }
         } catch {
             $unreadableDrives += $drive.Name
         }
     }
     @{ directories = @($rows.Values | Sort-Object -Property { $_.path }); historyError = $historyError; unreadableDrives = $unreadableDrives }
+}
+
+function Remove-ExternalDriveRule($Request, $User) {
+    $sid = [string]$User.SID
+    $path = [string]$Request.path
+    if ($Request.account -ne $User.Name -or $Request.sid -ne $sid) { throw 'The remote account changed. Refresh and try again.' }
+    $drive = [IO.DriveInfo]::GetDrives() | Where-Object { $_.Name -eq $path -and $_.DriveType -eq 'Fixed' -and $_.IsReady }
+    if (-not $drive) { throw 'The selected fixed drive is unavailable.' }
+    if (@(Get-DirectoryGrants $sid | Where-Object path -eq $path).Count) { throw 'Use Revoke Selected for WBSM grants.' }
+    $acl = Get-Acl -LiteralPath $drive.Name
+    $rules = @(Find-DirectoryRule $acl (New-DirectoryRule $sid 'ReadAndExecute'))
+    if ($rules.Count -ne 1 -or [int]$rules[0].FileSystemRights -ne $Request.rights) {
+        throw 'The external rule changed after it was displayed. Refresh and try again.'
+    }
+    $acl.RemoveAccessRuleSpecific($rules[0])
+    Set-Acl -LiteralPath $drive.Name -AclObject $acl
+    Get-DeploymentDirectoryList $Request $User
 }
 
 function Set-DeploymentDirectoryGrant($Request, $User) {
@@ -546,12 +564,21 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-revoke', 'key-revoke-all', 'list-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-revoke', 'key-revoke-all', 'list-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
+    }
+    if ($request.action -eq 'key-list-for-copy') {
+        $listed = Manage-DeploymentKeys $request
+        Write-Result @{ keys = @($listed.keys | Select-Object -Property @{ Name = 'fingerprint'; Expression = { $_.fingerprint } }, @{ Name = 'comment'; Expression = { $_.comment } }) }
+        exit 0
     }
     if ($request.action -in 'key-list', 'key-revoke', 'key-revoke-all') {
         Write-Result (Manage-DeploymentKeys $request)
+        exit 0
+    }
+    if ($request.action -eq 'remove-external-drive-rule') {
+        Write-Result (Remove-ExternalDriveRule $request $user)
         exit 0
     }
     if ($request.action -eq 'list-directories') {
