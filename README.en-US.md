@@ -117,6 +117,10 @@ Copy AI Connection can include current authorized public-key fingerprints and co
 
 Give Codex or Claude Code the same **Copy AI Connection** output. The `authorizedKeys` fingerprints let each tool check whether its local SSH client or agent can use an authorized key. If the SSH log says `Server accepts key` but the client cannot sign, unlock the private key on the development machine and retry. If no authorized key is usable, import only the development machine’s `.pub` key in WBSM. After login, verify SSH with `hostname` and SFTP with `pwd`, then check the actual project directory separately.
 
+**Copy from the button.** Click **Copy AI Connection** and paste the clipboard JSON. The on-screen preview does not load authorized keys. When the button reads them successfully, `authorizedKeys` lists their fingerprints and comments. If you choose to copy only the basic connection details after a read failure, the field is omitted.
+
+**For internet access.** If the generated commands point to a private address, include the verified external host and port with the JSON. For example: “Use only the verified public SSH/SFTP endpoint `203.0.113.10:5020`; skip the private address.” `outboundPublicIp` is an egress address, so confirm the inbound endpoint separately.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.
