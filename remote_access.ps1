@@ -27,7 +27,7 @@ function Set-SharedPort($Request) {
     $port = $Request.port
     if (($port -isnot [int] -and $port -isnot [long]) -or $port -lt 1 -or $port -gt 65535) { throw 'Use a port from 1 to 65535.' }
     $json = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
-    $saved = $json | ConvertFrom-Json
+    $saved = Read-WbsmJson $json 'ConnectionInfo'
     if (-not $saved.enabled) { throw 'Enable remote access first.' }
     $service = Get-CimInstance Win32_Service -Filter "Name='sshd'"
     if ($service.State -ne 'Running' -or $service.PathName -notmatch '^\s*"?(.+?sshd\.exe)"?\s*$') {
@@ -180,6 +180,29 @@ function Remove-OwnedDirectoryRules($Acl, [string]$Sid, $Grant) {
     if ($null -ne $Grant.originalRights) { $Acl.AddAccessRule((New-DirectoryRule $Sid ([int]$Grant.originalRights))) }
 }
 
+function Get-DeploymentDirectoryList($Request, $User) {
+    if ($Request.account -ne $User.Name) { throw 'The remote account changed. Refresh and try again.' }
+    $sid = [string]$User.SID
+    $rows = @{}
+    foreach ($grant in @(Get-DirectoryGrants $sid)) {
+        $rows[$grant.path] = @{ path = $grant.path; permission = $grant.permission; source = 'wbsm' }
+    }
+    foreach ($drive in [IO.DriveInfo]::GetDrives()) {
+        if ($drive.DriveType -ne 'Fixed' -or -not $drive.IsReady -or $rows.ContainsKey($drive.Name)) { continue }
+        try { $acl = Get-Acl -LiteralPath $drive.Name } catch { continue }
+        $rule = New-DirectoryRule $sid 'ReadAndExecute'
+        $rights = 0
+        foreach ($existing in @(Find-DirectoryRule $acl $rule)) { $rights = $rights -bor [int]$existing.FileSystemRights }
+        if (-not $rights) { continue }
+        $modify = [int](New-DirectoryRule $sid 'Modify').FileSystemRights
+        $read = [int]$rule.FileSystemRights
+        $permission = if (($rights -band $modify) -eq $modify) { 'modify' }
+            elseif (($rights -band $read) -eq $read) { 'read' } else { 'custom' }
+        $rows[$drive.Name] = @{ path = $drive.Name; permission = $permission; source = 'external' }
+    }
+    @{ directories = @($rows.Values | Sort-Object -Property { $_.path }) }
+}
+
 function Set-DeploymentDirectoryGrant($Request, $User) {
     if ($Request.account -ne $User.Name) { throw 'The remote account changed. Refresh and try again.' }
     $permission = [string]$Request.permission
@@ -278,7 +301,7 @@ function Get-MsiProductCode([string]$Installer) {
 function Get-OwnedOpenSsh([string]$Sshd) {
     $recorded = (Get-ItemProperty -LiteralPath $registry -Name OpenSshOwnership -ErrorAction SilentlyContinue).OpenSshOwnership
     if (-not $recorded -or -not $Sshd -or -not (Test-Path -LiteralPath $Sshd -PathType Leaf)) { return }
-    $owner = $recorded | ConvertFrom-Json
+    $owner = Read-WbsmJson $recorded 'OpenSshOwnership'
     if ($owner.productCode -notmatch '^\{[0-9a-fA-F-]{36}\}$' -or $owner.servicePath -ine $Sshd) { return }
     $uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + $owner.productCode
     if ((Test-Path -LiteralPath $uninstallKey) -and (Get-FileHash -LiteralPath $Sshd).Hash -eq $owner.sha256) {
@@ -499,12 +522,16 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-revoke', 'grant-directory', 'revoke-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-revoke', 'grant-directory', 'revoke-directory' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-revoke', 'list-directories', 'grant-directory', 'revoke-directory', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-revoke', 'list-directories', 'grant-directory', 'revoke-directory' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
     }
     if ($request.action -in 'key-list', 'key-revoke') {
         Write-Result (Manage-DeploymentKeys $request)
+        exit 0
+    }
+    if ($request.action -eq 'list-directories') {
+        Write-Result (Get-DeploymentDirectoryList $request $user)
         exit 0
     }
     if ($request.action -in 'grant-directory', 'revoke-directory') {
@@ -594,7 +621,7 @@ try {
     $original = [IO.File]::ReadAllBytes($config)
     $settings = [IO.File]::ReadAllText($config)
     $grants = if ($user -and (Test-Path -LiteralPath $record)) {
-        Get-Content -LiteralPath $record -Raw -Encoding UTF8 | ConvertFrom-Json
+        Read-WbsmJson (Get-Content -LiteralPath $record -Raw -Encoding UTF8) 'wbsm-deploy.json'
     }
     $matchesFound = [regex]::Matches($settings, $managedBlock)
     if ($matchesFound.Count -gt 1 -or ($settings.Contains($marker) -and $matchesFound.Count -ne 1)) {
@@ -720,6 +747,7 @@ $endMarker
         throw
     }
 } catch {
-    Write-Result @{ error = $_.Exception.Message }
+    $action = if ($request -and $request.action) { $request.action } else { 'request' }
+    Write-Result @{ error = "[OpenSSH/$action] $($_.Exception.Message)" }
     exit 1
 }

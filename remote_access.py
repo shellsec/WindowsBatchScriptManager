@@ -272,6 +272,11 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
             else:
                 dialog.after_idle(lambda: manage_public_keys(result.get("keys") or []))
+        elif action == "list-directories":
+            if result.get("error"):
+                messagebox.showerror(dialog.title(), result["error"], parent=dialog)
+            else:
+                dialog.after_idle(lambda: manage_directory_grants(result.get("directories") or []))
         elif action == "grant-directory" and result.get("directoryGrantConflict"):
             conflict = result["directoryGrantConflict"]
             target = f"{conflict['account']} → {conflict['path']}"
@@ -361,7 +366,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
         if action == "status" or action.startswith("service-"):
             service_status.set("OpenSSH: 正在处理 / Working")
-        elif action not in ("key-list", "key-revoke"):
+        elif action not in ("key-list", "key-revoke", "list-directories"):
             show_result("等待管理员授权 / Waiting for administrator approval.")
 
         def run():
@@ -386,31 +391,36 @@ def show_remote_access(parent, get_public_ip=lambda: None):
             return
         start(action)
 
-    def manage_directory_grants():
+    def manage_directory_grants(entries):
         editor = tk.Toplevel(dialog)
         editor.title("授权目录 / Directory Access")
         editor.transient(dialog)
         editor.grab_set()
         editor.columnconfigure(0, weight=1)
         editor.rowconfigure(0, weight=1)
-        table = ttk.Treeview(editor, columns=("path", "permission"), show="headings", selectmode="browse")
+        table = ttk.Treeview(editor, columns=("path", "permission", "source"), show="headings", selectmode="browse")
         table.heading("path", text="路径 / Path")
         table.heading("permission", text="权限 / Permission")
-        table.column("path", width=360)
+        table.heading("source", text="来源 / Source")
+        table.column("source", width=125, stretch=False)
+        table.column("path", width=320)
         table.column("permission", width=150, stretch=False)
         table.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
         scrollbar = ttk.Scrollbar(editor, orient="vertical", command=table.yview)
         scrollbar.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=8)
         table.configure(yscrollcommand=scrollbar.set)
         grants = {}
-        labels = {"read": "只读 / Read only", "modify": "可修改 / Modify"}
-        for entry in connection.get("directories") or []:
-            path = entry.get("path") if isinstance(entry, dict) else entry
-            permission = entry.get("permission") if isinstance(entry, dict) else None
-            if path:
-                row = table.insert("", "end", values=(path, labels.get(permission, "未记录 / Unrecorded")))
-                if permission in labels:
-                    grants[row] = path
+        labels = {"read": "只读 / Read only", "modify": "可修改 / Modify", "custom": "自定义 / Custom"}
+        for entry in entries:
+            managed = entry["source"] == "wbsm"
+            label = "WBSM" if managed else "外部 / External"
+            row = table.insert("", "end", values=(entry["path"], labels.get(entry["permission"], "—"), label))
+            if managed:
+                grants[row] = entry["path"]
+        if not entries:
+            ttk.Label(editor, text="未找到已记录的授权或盘根目录规则 / No recorded grants or drive root rules").grid(
+                row=2, column=0, sticky="w", padx=8, pady=(0, 8),
+            )
 
         def revoke_selected():
             selected = table.selection()
@@ -675,7 +685,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     cleanup_bar = ttk.Frame(dialog)
     cleanup_bar.grid(row=5, column=0, sticky="ew", padx=8, pady=(6, 0))
     grant_directory = ttk.Button(
-        cleanup_bar, text="授权目录 / Directory Access", command=manage_directory_grants,
+        cleanup_bar, text="授权目录 / Directory Access",
+        command=lambda: start("list-directories", account=connection["account"]),
     )
     grant_directory.state(["disabled"])
     grant_directory.pack(side="left", padx=4)

@@ -105,6 +105,8 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 授权目录兼容旧版记录格式。JSON 解析出错时，提示会标明具体记录或请求。
 
+「授权目录」显示 WBSM 历史授权以及固定磁盘根目录上直接授予当前远程账号的规则。外部规则会单独标明，可在 Windows 安全属性管理。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。
