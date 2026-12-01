@@ -128,6 +128,22 @@ def _load_connection_info():
     return info
 
 
+PRODUCTION_APPROVAL_INSTRUCTIONS = (
+    "【WBSM 生产远程操作约定】\n"
+    "先确认目标主机、账号和连接入口，并核对 SSH 主机指纹。目标不明确或指纹无法核对时，停止并询问。"
+    "只读检查可直接执行。命令串接、管道和重定向按整条命令的实际影响判断。\n"
+    "上传文件（含临时文件）、覆盖文件、修改配置、启停或重启业务任务前，先提交操作单。"
+    "写明编号、目标主机和入口、绝对路径、逐条命令、影响范围、预计中断、备份位置和回滚步骤。"
+    "路径应在已确认的授权范围内。另等一轮明确回复「批准 <操作单编号>」后才执行。"
+    "批准仅对该操作单有效。目标、路径、命令或影响范围改变时，重新提交操作单。\n"
+    "删除业务数据、修改 ACL 或防火墙、操作系统服务、修改注册表、格式化磁盘等高风险操作，"
+    "默认暂停。确有必要时，在操作单中单独说明原因、影响与恢复方法，获批后再就具体高风险动作二次确认。"
+    "提权、下载后执行或组合命令按其中影响最大的步骤审批。\n"
+    "执行后报告实际命令、退出码和关键结果，遮盖密码、令牌、私钥及私钥口令。"
+    "如果结果偏离操作单，停止后续动作并报告。只执行操作单中明确获批的回滚步骤。"
+)
+
+
 def _connection_handoff(connection, detected_public_ip=None):
     addresses = connection.get("addresses") or []
     hosts = addresses or [connection["host"]]
@@ -822,4 +838,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         cleanup_bar, text="一键移除远程运维 / Remove Remote Access", command=confirm_removal,
     )
     uninstall_ssh.pack(side="left", padx=4)
+    ttk.Button(
+        cleanup_bar, text="复制生产审批约定 / Copy Production Approval",
+        command=lambda: copy_text(PRODUCTION_APPROVAL_INSTRUCTIONS),
+    ).pack(side="left", padx=4)
     start("status")
