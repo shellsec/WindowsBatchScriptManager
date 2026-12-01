@@ -117,7 +117,17 @@ function Set-SharedPort($Request) {
 }
 
 function Write-Result($Value) {
-    $json = $Value | ConvertTo-Json -Depth 5
+    try {
+        $json = ConvertTo-Json -InputObject $Value -Depth 5 -Compress -ErrorAction Stop
+    } catch {
+        try {
+            Add-Type -AssemblyName System.Web.Extensions
+            $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+            $json = $serializer.Serialize($Value)
+        } catch {
+            throw "Could not serialize remote access result (PowerShell $($PSVersionTable.PSVersion)): $($_.Exception.Message)"
+        }
+    }
     [IO.File]::WriteAllText($ResultPath, $json)
 }
 
@@ -542,7 +552,9 @@ try {
         exit 0
     }
     if ($request.action -eq 'list-directories') {
-        Write-Result (Get-DeploymentDirectoryList $request $user)
+        try { $directoryList = Get-DeploymentDirectoryList $request $user }
+        catch { throw "Could not read directory ACLs: $($_.Exception.Message)" }
+        Write-Result $directoryList
         exit 0
     }
     if ($request.action -in 'grant-directory', 'revoke-directory') {
