@@ -132,11 +132,34 @@ function Get-DirectoryGrants([string]$Sid) {
     if ($json) { @($json | ConvertFrom-Json) | Where-Object { $_.sid -eq $Sid } }
 }
 
-function New-DirectoryRule([string]$Sid, [string]$Permission) {
-    $rights = if ($Permission -eq 'modify') { 'Modify' } else { 'ReadAndExecute' }
+function New-DirectoryRule([string]$Sid, $Rights) {
+    $identity = New-Object Security.Principal.SecurityIdentifier($Sid)
+    $rights = [Security.AccessControl.FileSystemRights]$Rights
     New-Object Security.AccessControl.FileSystemAccessRule(
-        (New-Object Security.Principal.SecurityIdentifier($Sid)), $rights,
-        'ContainerInherit, ObjectInherit', 'None', 'Allow')
+        $identity, $rights, 'ContainerInherit, ObjectInherit', 'None', 'Allow')
+}
+
+function Get-DirectoryRights([string]$Permission) {
+    if ($Permission -eq 'modify') { 'Modify' } else { 'ReadAndExecute' }
+}
+
+function Find-DirectoryRule($Acl, $Rule) {
+    $Acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) |
+        Where-Object { $_.IdentityReference -eq $Rule.IdentityReference -and
+            $_.AccessControlType -eq $Rule.AccessControlType -and
+            $_.InheritanceFlags -eq $Rule.InheritanceFlags -and $_.PropagationFlags -eq $Rule.PropagationFlags }
+}
+
+function Remove-OwnedDirectoryRules($Acl, [string]$Sid, $Grant) {
+    $rights = if ($null -ne $Grant.appliedRights) { [int]$Grant.appliedRights } else { Get-DirectoryRights $Grant.permission }
+    $rule = New-DirectoryRule $Sid $rights
+    $matches = @(Find-DirectoryRule $Acl $rule)
+    if ($matches.Count -and ($matches.Count -ne 1 -or $matches[0].FileSystemRights -ne $rule.FileSystemRights)) {
+        throw 'The directory permissions changed outside WBSM. Review the ACL before revoking this grant.'
+    }
+    if (-not $matches.Count) { return }
+    $Acl.RemoveAccessRuleSpecific($matches[0])
+    if ($null -ne $Grant.originalRights) { $Acl.AddAccessRule((New-DirectoryRule $Sid ([int]$Grant.originalRights))) }
 }
 
 function Set-DeploymentDirectoryGrant($Request, $User) {
@@ -164,19 +187,34 @@ function Set-DeploymentDirectoryGrant($Request, $User) {
     $acl = Get-Acl -LiteralPath $path
     $original = Get-Acl -LiteralPath $path
     if ($revoke -and -not $previous) { throw 'This directory grant is no longer managed by WBSM.' }
-    if ($previous) { $acl.RemoveAccessRuleSpecific((New-DirectoryRule $sid $previous.permission)) }
-    $conflict = $acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) |
-        Where-Object { $_.IdentityReference.Value -eq $sid -and $_.AccessControlType -eq 'Allow' -and
-            $_.InheritanceFlags -eq 'ContainerInherit, ObjectInherit' -and $_.PropagationFlags -eq 'None' }
+    if ($previous) { Remove-OwnedDirectoryRules $acl $sid $previous }
     $updated = @($grants | Where-Object path -ne $path)
+    $applied = $null
     if (-not $revoke) {
-        if ($conflict) { throw 'An existing inheritable allow rule for this account is managed outside WBSM.' }
-        $acl.AddAccessRule((New-DirectoryRule $sid $permission))
-        $updated += @{ path = $path; permission = $permission; sid = $sid }
+        $requested = New-DirectoryRule $sid (Get-DirectoryRights $permission)
+        $existing = @(Find-DirectoryRule $acl $requested)
+        if ($existing.Count -gt 1) { throw 'Multiple overlapping rules must be reviewed in Windows Security before granting access.' }
+        $baseline = if ($existing.Count) { [int]$existing[0].FileSystemRights }
+        $required = [int]$requested.FileSystemRights
+        if ($existing.Count -and -not $previous -and ($baseline -band $required) -eq $required) {
+            return @{ directoryGrantConflict = @{ path = $path; account = $User.Name; covered = $true } }
+        }
+        $applied = New-DirectoryRule $sid ($baseline -bor $required)
+        if ($existing.Count) { $acl.RemoveAccessRuleSpecific($existing[0]) }
+        $acl.AddAccessRule($applied)
+        $updated += @{ path = $path; permission = $permission; sid = $sid;
+            originalRights = $baseline; appliedRights = [int]$applied.FileSystemRights }
     }
     $info.directories = @($updated | Select-Object path, permission)
     Set-Acl -LiteralPath $path -AclObject $acl
     try {
+        if ($applied) {
+            $persisted = Get-Acl -LiteralPath $path
+            $matches = @(Find-DirectoryRule $persisted $applied)
+            if ($matches.Count -ne 1 -or $matches[0].FileSystemRights -ne $applied.FileSystemRights) {
+                throw 'Windows did not preserve the expected directory rule. The original ACL will be restored.'
+            }
+        }
         Save-ConnectionInfo $info
         New-ItemProperty -LiteralPath $registry -Name DirectoryGrants -PropertyType String -Force `
             -Value (ConvertTo-Json -InputObject $updated -Compress) | Out-Null
@@ -200,7 +238,7 @@ function Remove-DirectoryGrants([string]$Sid) {
             }
         }
         $acl = Get-Acl -LiteralPath $grant.path
-        $acl.RemoveAccessRuleSpecific((New-DirectoryRule $Sid $grant.permission))
+        Remove-OwnedDirectoryRules $acl $Sid $grant
         Set-Acl -LiteralPath $grant.path -AclObject $acl
     }
 }

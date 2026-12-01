@@ -272,6 +272,26 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
             else:
                 dialog.after_idle(lambda: manage_public_keys(result.get("keys") or []))
+        elif action == "grant-directory" and result.get("directoryGrantConflict"):
+            conflict = result["directoryGrantConflict"]
+            target = f"{conflict['account']} → {conflict['path']}"
+            if conflict["covered"]:
+                messagebox.showinfo(
+                    dialog.title(), target + "\n\n"
+                    "已有外部授权规则包含所选权限。WBSM 保留这条规则，请用远程账号验证实际访问。\n"
+                    "An existing rule grants the requested rights. Verify actual access with the remote account.",
+                    parent=dialog,
+                )
+            else:
+                messagebox.showwarning(
+                    dialog.title(), target + "\n\n"
+                    "已有外部授权规则，且未涵盖所选权限。请在 Windows 文件夹安全属性中调整，"
+                    "或在 WBSM 选择具体子目录。\n"
+                    "The existing rule lacks the requested rights. Adjust it in Windows Security properties "
+                    "or choose a specific subfolder in WBSM.",
+                    parent=dialog,
+                )
+            show_result(connection_summary(connection))
         elif action.startswith("service-"):
             if action == "service-startup":
                 if "startWithApp" in result:
