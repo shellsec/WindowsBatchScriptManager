@@ -88,7 +88,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.39"
+    __version__ = "1.3.40"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -873,10 +873,12 @@ def create_app():
         return program_update_command("--check-program-update")
 
     @app.post("/program/update", status_code=202)
-    def api_request_program_update(body: dict = Body(...), x_api_key: str = Header(None, alias="X-API-Key")):
+    def api_request_program_update(body: dict = Body(None), x_api_key: str = Header(None, alias="X-API-Key")):
         if DISABLE_AUTH or API_KEY == "change-me-in-production":
             raise HTTPException(status_code=403, detail="Program updates require authentication with a configured API key.")
         require_api_key(x_api_key)
+        if body is None or body == {}:
+            return program_update_command("--request-program-update", "latest")
         version = body.get("version")
         if body.get("confirm") is not True or not isinstance(version, str) or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
             raise HTTPException(status_code=400, detail="Provide the approved version and confirm: true.")

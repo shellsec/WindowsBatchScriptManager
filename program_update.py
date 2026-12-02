@@ -73,7 +73,7 @@ def installed_executable():
 
 def request_update(executable, current, version):
     """Publish a complete request without overwriting another pending request."""
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or _version(version) <= _version(current):
+    if version != "latest" and (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or _version(version) <= _version(current)):
         raise ValueError("Expected a version newer than the installed version.")
     request = executable.with_suffix(".update-request.json")
     with tempfile.NamedTemporaryFile(dir=executable.parent, delete=False) as handle:
@@ -98,8 +98,8 @@ def take_update_request(executable, current):
         data = json.loads(payload)
         version = data["version"]
         if (data["current"] == current and data["expires"] > time.time()
-                and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
-                and _version(version) > _version(current)):
+                and (version == "latest" or (re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+                     and _version(version) > _version(current)))):
             return version
     except (ValueError, KeyError, TypeError):
         pass

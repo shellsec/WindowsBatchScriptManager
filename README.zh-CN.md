@@ -156,7 +156,7 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 ## 远程 API 与 MCP
 
 
-通过鉴权的 `GET /program/update` 检查 WBSM 更新。确认版本后，向 `POST /program/update` 提交 `{"version":"x.y.z","confirm":true}`（将版本号替换为已批准的版本）以排队安装。安装需要正在运行的 Windows 单文件桌面版和自定义 API 密钥。程序会等待队列和任务串联完成再安装并重启。HTTP 202 表示已排队。
+通过鉴权的 `GET /program/update` 检查更新。直接调用 `POST /program/update` 即可排队升级到最新正式版，提交自定义 API Key 即可，请求体可省略。正在运行的 Windows 单文件桌面版会检查官方发布，发现新版后等待队列和任务串联完成，再安装并重启。HTTP 202 表示请求已排队。
 「端口／进程」旁的「远程体检」可查看 CPU、可用内存、磁盘空间、开机时间、RDP 和 OpenSSH 服务状态、本机 TCP 监听端口及任务进程状态。启用 API 鉴权后，可通过 `GET /host/diagnostics` 或 MCP `get_host_diagnostics` 读取同一份只读报告。客户端连通性和登录结果需从开发机验证。
 
 打开 API 页面，在「主机体检」卡片输入 API 密钥后点「刷新体检」，即可在浏览器查看并复制报告。

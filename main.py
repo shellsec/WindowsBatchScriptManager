@@ -11339,13 +11339,19 @@ class BatchManagerApp(TaskFeatureMixin):
 
         def stage(progress):
             release = program_update.check_release(__version__, progress=progress)
-            if release is None or release.version != expected:
-                raise ValueError("The approved version is no longer the latest release. Check again before requesting an update.")
+            if expected == "latest" and release is None:
+                return None
+            if release is None or (expected != "latest" and release.version != expected):
+                raise ValueError("The requested version is no longer the latest release.")
             return program_update.stage_update(release, executable, language=language, progress=progress)
 
-        self._run_update_job(
-            stage, lambda staged: self._install_program_update(executable, staged), show_error=False,
-        )
+        def finish(staged):
+            if staged is None:
+                self._show_update_progress("latest", {})
+            else:
+                self._install_program_update(executable, staged)
+
+        self._run_update_job(stage, finish, show_error=False)
 
     def _restart_waits_for_tasks(self):
         pending = getattr(self, "_task_queue", None)
