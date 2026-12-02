@@ -195,6 +195,85 @@ def _connection_handoff(connection, detected_public_ip=None):
     }
 
 
+def _pick_grant_directories(parent):
+    picker = tk.Toplevel(parent)
+    picker.title("选择多个文件夹或磁盘 / Select Folders or Drives")
+    picker.transient(parent)
+    picker.grab_set()
+    picker.columnconfigure(0, weight=1)
+    picker.rowconfigure(2, weight=1)
+    current = None
+    entries = []
+    selected = []
+    path_label = ttk.Label(picker)
+    path_label.grid(row=0, column=0, sticky="w", padx=8, pady=6)
+    ttk.Label(
+        picker, text="Ctrl 逐项选，Shift 或鼠标拖选范围。 / Ctrl to select items, Shift or drag for a range.",
+    ).grid(row=1, column=0, sticky="w", padx=8)
+    folders = tk.Listbox(picker, width=72, height=15, selectmode=tk.EXTENDED, exportselection=False)
+    folders.grid(row=2, column=0, sticky="nsew", padx=(8, 0), pady=6)
+    scrollbar = ttk.Scrollbar(picker, orient="vertical", command=folders.yview)
+    scrollbar.grid(row=2, column=1, sticky="ns", padx=(0, 8), pady=6)
+    folders.configure(yscrollcommand=scrollbar.set)
+
+    def show(path):
+        nonlocal current, entries
+        try:
+            if path is None:
+                drives = ctypes.windll.kernel32.GetLogicalDrives()
+                items = [Path(f"{chr(65 + index)}:/") for index in range(26) if drives & (1 << index)]
+            else:
+                with os.scandir(path) as children:
+                    items = sorted(
+                        (Path(entry.path) for entry in children if entry.is_dir(follow_symlinks=False)),
+                        key=lambda item: item.name.casefold(),
+                    )
+        except OSError as exc:
+            messagebox.showerror(picker.title(), str(exc), parent=picker)
+            return
+        current, entries = path, items
+        path_label.configure(text=str(path) if path else "此电脑 / This PC")
+        folders.delete(0, "end")
+        for item in entries:
+            folders.insert("end", item.name if current else str(item))
+        update_buttons()
+
+    def update_buttons(event=None):
+        count = len(folders.curselection())
+        enter_button.state(["!disabled"] if count == 1 else ["disabled"])
+        add_button.state(["!disabled"] if count or current is not None else ["disabled"])
+
+    def enter_folder(event=None):
+        rows = folders.curselection()
+        if len(rows) == 1:
+            show(entries[rows[0]])
+
+    def accept():
+        selected.extend(str(entries[row]) for row in folders.curselection())
+        if not selected and current is not None:
+            selected.append(str(current))
+        picker.destroy()
+
+    actions = ttk.Frame(picker)
+    actions.grid(row=3, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
+    ttk.Button(actions, text="上一级 / Up", command=lambda: show(
+        current.parent if current is not None and current.parent != current else None,
+    )).pack(side="left")
+    enter_button = ttk.Button(actions, text="打开文件夹 / Open Folder", command=enter_folder)
+    enter_button.pack(side="left", padx=6)
+    add_button = ttk.Button(actions, text="加入所选 / Add Selection", command=accept)
+    add_button.pack(side="left")
+    ttk.Button(actions, text="取消 / Cancel", command=picker.destroy).pack(side="left", padx=6)
+    folders.bind("<<ListboxSelect>>", update_buttons)
+    folders.bind("<Double-Button-1>", enter_folder)
+    picker.bind("<Escape>", lambda event: picker.destroy())
+    show(None)
+    parent.wait_window(picker)
+    if parent.winfo_exists():
+        parent.grab_set()
+    return selected
+
+
 def show_remote_access(parent, get_public_ip=lambda: None):
     dialog = tk.Toplevel(parent)
     dialog.title("远程运维 / Remote Access")
@@ -205,6 +284,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     dialog.rowconfigure(7, weight=1)
     results = queue.Queue()
     connection = {}
+    directory_drafts = {}
     current_password = None
     start_with_app = tk.BooleanVar(master=dialog, value=bool(starts_with_wbsm()))
     saved_startup = start_with_app.get()
@@ -527,7 +607,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
 
         def add_grant():
             editor.destroy()
-            choose_directory_grant()
+            choose_directory_grant(lambda: manage_directory_grants(result))
 
         actions = ttk.Frame(editor)
         actions.grid(row=1, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
@@ -551,7 +631,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
 
         table.bind("<<TreeviewSelect>>", update_directory_actions)
 
-    def choose_directory_grant():
+    def choose_directory_grant(return_to_list):
         editor = tk.Toplevel(dialog)
         editor.title("新增授权 / Add Directory Grants")
         editor.transient(dialog)
@@ -560,20 +640,33 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ttk.Label(editor, text=f"账号 / Account: {account}").pack(anchor="w", padx=8, pady=6)
         paths = tk.Listbox(editor, width=75, height=8, selectmode=tk.EXTENDED)
         paths.pack(fill="both", expand=True, padx=8)
-        permission = tk.StringVar(master=editor, value="read")
+        draft_paths, draft_mode = directory_drafts.get(account, ([], "read"))
+        for path in draft_paths:
+            paths.insert("end", path)
+        permission = tk.StringVar(master=editor, value=draft_mode)
+
+        def cancel_edit():
+            directory_drafts[account] = (list(paths.get(0, "end")), permission.get())
+            editor.destroy()
+            return_to_list()
+
+        editor.protocol("WM_DELETE_WINDOW", cancel_edit)
+        editor.bind("<Escape>", lambda event: cancel_edit())
         choices = ttk.Frame(editor)
         choices.pack(fill="x", padx=8, pady=6)
         ttk.Radiobutton(choices, text="只读 / Read only", value="read", variable=permission).pack(side="left")
         ttk.Radiobutton(choices, text="可修改（含删除） / Modify", value="modify", variable=permission).pack(side="left", padx=6)
 
         def add_path():
-            path = filedialog.askdirectory(parent=editor, mustexist=True, title="选择文件夹或磁盘 / Choose a folder or drive")
-            if path:
+            existing = {os.path.normcase(value) for value in paths.get(0, "end")}
+            for path in _pick_grant_directories(editor):
                 path = os.path.normpath(path)
-                existing = {os.path.normcase(value) for value in paths.get(0, "end")}
-                if os.path.normcase(path) not in existing:
+                normalized = os.path.normcase(path)
+                if normalized not in existing:
                     paths.insert("end", path)
-                    apply_button.state(["!disabled"])
+                    existing.add(normalized)
+            if paths.size():
+                apply_button.state(["!disabled"])
 
         def remove_paths():
             for index in reversed(paths.curselection()):
@@ -598,6 +691,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 parent=editor, default=messagebox.CANCEL,
             ):
                 return
+            directory_drafts.pop(account, None)
             editor.destroy()
             start("grant-directories", paths=selected, account=account, permission=mode)
 
@@ -607,7 +701,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ttk.Button(actions, text="移出选中 / Remove Selected", command=remove_paths).pack(side="left", padx=6)
         apply_button = ttk.Button(actions, text="应用授权 / Apply Grants", command=apply_grants)
         apply_button.pack(side="left")
-        apply_button.state(["disabled"])
+        apply_button.state(["!disabled"] if paths.size() else ["disabled"])
+        ttk.Button(actions, text="返回 / Back", command=cancel_edit).pack(side="left", padx=6)
 
     def edit_port():
         ports = connection.get("ports") or []

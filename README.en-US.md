@@ -139,6 +139,8 @@ If SSH reports `Server accepts key` but the client cannot sign, unlock the priva
 
 In **Directory Access → Add Grant**, add multiple folders or drive roots to the list, select one permission level, and apply the batch once. Results are reported for each path.
 
+In the folder picker, Ctrl-select individual folders or use Shift or drag to select a range. Canceling preserves the draft in the current Remote Access window.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

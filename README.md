@@ -139,6 +139,8 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 在「授权目录 → 新增授权」可把多个文件夹或盘符加入列表，统一选择权限后一次应用，结果按路径显示。
 
+在目录选择窗口可用 Ctrl 多选同层文件夹，或用 Shift、鼠标拖选连续项。取消后保留草稿，直到关闭整个远程运维窗口。
+
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
 - **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。
