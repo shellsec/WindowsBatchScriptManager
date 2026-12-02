@@ -11,6 +11,10 @@ Manage batch, Python, Node.js, and PowerShell tasks from a Windows desktop app. 
 
 [Download for Windows](https://github.com/shellsec/WindowsBatchScriptManager/releases) · [User guide](docs/USER_GUIDE.en-US.md) · [AI remote access](#ai-remote-access) · [API and MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp)
 
+## Support the project
+
+[TOKEN2ROI (AI Top-Ups)](https://token2roi.com/) · [aiv123.com](https://aiv123.com/) · [Sponsor on Afdian](https://ifdian.net/a/shellsec) · [ofox.ai](https://ofox.io/x/aiv123)
+
 ![English desktop app showing tasks and an HTTP response](docs/screenshots/en-US.jpg?v=1.3.7)
 
 ### Three ways to use WBSM in an AI workflow
@@ -178,10 +182,5 @@ Starting with v1.3.13, WBSM provides read-only `get_task_logs` and `get_task_res
 - [Run from source on Windows, macOS, or Linux](docs/USER_GUIDE.en-US.md#how-to-run)
 - [Build the Windows EXE](PYINSTALLER.md)
 - [Contributing](CONTRIBUTING.md) · [AGPL-3.0 license](LICENSE) · [Notices](NOTICE)
-
-## Support the project
-
-[Sponsor on Afdian](https://ifdian.net/a/shellsec) · [aiv123.com](https://aiv123.com/) · [ofox.ai](https://ofox.io/x/aiv123) · [TOKEN2ROI (AI Top-Ups)](https://token2roi.com/)
-
 
 AGPL-3.0-only applies from v1.3.13. Commercial use is permitted; distribution and modified network deployments have corresponding-source obligations. [License and dependency notices](THIRD_PARTY_NOTICES.md).

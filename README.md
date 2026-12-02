@@ -11,6 +11,10 @@
 
 [下载 Windows 版](https://github.com/shellsec/WindowsBatchScriptManager/releases) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [AI 远程运维](#ai-远程运维) · [API 与 MCP](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
 
+## 支持项目
+
+[TOKEN2ROI（AI 代充）](https://token2roi.com/) · [aiv123.com](https://aiv123.com/) · [爱发电](https://ifdian.net/a/shellsec) · [ofox.ai](https://ofox.io/x/aiv123)
+
 ![简体中文界面展示任务列表和 HTTP 返回结果](docs/screenshots/zh-CN.jpg)
 
 ### WBSM 在 AI 工作流里的三种用法
@@ -178,10 +182,5 @@ v1.3.13 新增只读 MCP 工具 `get_task_logs`（日志查询）和 `get_task_r
 - [Windows、macOS 和 Linux 源码运行](docs/USER_GUIDE.zh-CN.md#运行方式)
 - [Windows 打包说明](PYINSTALLER.md)
 - [贡献指南](CONTRIBUTING.md) · [AGPL-3.0 许可证](LICENSE) · [版权声明](NOTICE)
-
-## 支持项目
-
-[爱发电](https://ifdian.net/a/shellsec) · [aiv123.com](https://aiv123.com/) · [ofox.ai](https://ofox.io/x/aiv123) · [TOKEN2ROI（AI 代充）](https://token2roi.com/)
-
 
 从 v1.3.13 起使用 AGPL-3.0-only。允许商用；再分发和修改版网络部署须履行对应源码提供义务。仅内部修改并不等于必须公开到 GitHub。[许可与依赖说明](THIRD_PARTY_NOTICES.md)。
