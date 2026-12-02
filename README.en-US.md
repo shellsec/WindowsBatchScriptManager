@@ -147,6 +147,8 @@ Remote Access uses standard SSH and SFTP clients. The HTTP API and MCP below rem
 
 ## Remote API and MCP
 
+**Host Diagnostics**, beside **Ports/Processes**, collects CPU, available memory, disk space, boot time, RDP and OpenSSH service status, local TCP listeners, and task process status. Use the desktop report, authenticated `GET /host/diagnostics`, or MCP `get_host_diagnostics` with API authentication enabled. The report reflects the target host. Check client reachability and login from the development machine.
+
 **Load API Call Examples** adds an API health check and a **System Actions** group with Windows restart and shutdown entries. Loading creates templates. Select either system action individually and confirm its target before running it. These entries are skipped by batch starts, schedules, and task chains.
 
 Use **Open API Page** after starting the local API. **Restart Running Tasks Only** confirms once in the desktop app and reports failures in the status bar. The same operation is available via HTTP `POST /restart-running` and the MCP `restart_running` tool. To use these endpoints with an older API script on disk, restore the bundled API/MCP script in Settings, then restart the API.

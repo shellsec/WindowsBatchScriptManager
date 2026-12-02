@@ -87,7 +87,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.34"
+    __version__ = "1.3.35"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -201,20 +201,20 @@ def _append_optional_cli_args(cmd_args, **kw):
     return cmd_args
 
 
-def run_cli(*args, json_out=True):
+def run_cli(*args, json_out=True, timeout=120):
     cmd = get_cli_cmd() + list(args)
     if json_out:
         cmd.append("--json")
     try:
         # Start each CLI invocation as an independent PyInstaller instance.
         env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1", "PYTHONIOENCODING": "utf-8"}
-        r = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace")
+        r = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace")
         err = (r.stderr or "").strip()
         if r.returncode != 0:
             err = _format_cli_error(err or f"Task manager process exited with code {r.returncode}. Check its startup on the API server.", cmd)
         return (r.stdout or "").strip(), err, r.returncode
     except subprocess.TimeoutExpired:
-        return "", "CLI timeout (120s)", -1
+        return "", f"CLI timeout ({timeout}s)", -1
     except Exception as e:
         return "", _format_cli_error(str(e), cmd), -1
 
@@ -274,6 +274,11 @@ def source_info():
 MCP_PROTOCOL_VERSION = "2025-03-26"
 MCP_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MCP_TOOLS = [
+    {
+        "name": "get_host_diagnostics",
+        "description": "Read host resource, listener, service and managed task status. Does not test client reachability.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
     {
         "name": "get_source_info",
         "description": "Get this release's AGPL license and corresponding source download links.",
@@ -379,6 +384,12 @@ def execute_mcp_tool(name, arguments):
     """执行 MCP 工具，返回 (text, is_error)。"""
     if not isinstance(arguments, dict):
         return 'arguments must be an object', True
+    if name == "get_host_diagnostics":
+        if arguments:
+            return "This tool takes no arguments.", True
+        if DISABLE_AUTH:
+            return "Host diagnostics requires API authentication to be enabled.", True
+        return _cli_to_text(*run_cli("--host-diagnostics", timeout=15))
     if name == 'get_source_info':
         return json.dumps(source_info(), ensure_ascii=False), False
     if name in ('get_task_logs', 'get_task_result'):
@@ -580,6 +591,7 @@ DOCS_HTML = r"""<!DOCTYPE html>
 <table>
   <tr><th>Method</th><th>路径</th><th>说明</th></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/health</code></td><td>健康检查</td></tr>
+  <tr><td><span class="method get">GET</span></td><td><code>/host/diagnostics</code></td><td>Read-only host diagnostics (authentication required)</td></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/list</code></td><td>列出脚本</td></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/status?id=1</code></td><td>查询状态（id 或名称）</td></tr>
   <tr><td><span class="method get">GET</span> <span class="method post">POST</span></td><td><code>/start?id=1</code></td><td>启动</td></tr>
@@ -704,6 +716,16 @@ def create_app():
     @app.get("/health")
     def api_health():
         return {"status": "ok", "version": __version__, "mcp": "/mcp", "source": "/source", "license": "AGPL-3.0-only"}
+
+    @app.get("/host/diagnostics")
+    def api_host_diagnostics(x_api_key: str = Header(None, alias="X-API-Key")):
+        if DISABLE_AUTH:
+            raise HTTPException(status_code=403, detail="Host diagnostics requires API authentication.")
+        require_api_key(x_api_key)
+        out, err, code = run_cli("--host-diagnostics", timeout=15)
+        if code != 0:
+            raise HTTPException(status_code=503, detail=err or "Host diagnostics failed")
+        return json.loads(out)
 
     @app.get("/source")
     def api_source():

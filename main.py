@@ -6193,6 +6193,10 @@ class BatchManagerApp(TaskFeatureMixin):
         self.btn_pause_refresh.pack(side=tk.LEFT, padx=2)
         self.btn_ports = ttk.Button(row2, text=self._lang["btn_ports"], command=self._on_show_ports)
         self.btn_ports.pack(side=tk.LEFT, padx=2)
+        self.btn_host_diagnostics = ttk.Button(
+            row2, text=self._task_text("远程体检", "Host Diagnostics"), command=self._on_host_diagnostics,
+        )
+        self.btn_host_diagnostics.pack(side=tk.LEFT, padx=2)
         self.btn_visit = ttk.Button(row2, text=self._lang["btn_visit"], command=self._on_visit_port)
         self.btn_visit.pack(side=tk.LEFT, padx=2)
         if sys.platform == "win32":
@@ -6659,6 +6663,7 @@ class BatchManagerApp(TaskFeatureMixin):
         self.btn_refresh.config(text=self._lang["btn_refresh"])
         self.btn_pause_refresh.config(text=self._lang["btn_pause_refresh"])
         self.btn_ports.config(text=self._lang["btn_ports"])
+        self.btn_host_diagnostics.config(text=self._task_text("远程体检", "Host Diagnostics"))
         self.btn_visit.config(text=self._lang["btn_visit"])
         self.btn_export.config(text=self._lang["btn_export"])
         self.btn_import.config(text=self._lang["btn_import"])
@@ -10564,6 +10569,48 @@ class BatchManagerApp(TaskFeatureMixin):
             return
         messagebox.showinfo(self._lang["msg_info"], self._lang["msg_no_port_detected"] % name)
 
+    def _on_host_diagnostics(self):
+        title = self._task_text("远程体检", "Host Diagnostics")
+        if getattr(self, "_host_diagnostics_busy", False):
+            return
+        self._host_diagnostics_busy = True
+        self.btn_host_diagnostics.state(["disabled"])
+        items = [item.copy() for item in self.items]
+        results = queue.Queue(maxsize=1)
+
+        def worker():
+            try:
+                report = _collect_host_diagnostics(items)
+                results.put(json.dumps(report, ensure_ascii=False, indent=2))
+            except Exception as exc:
+                results.put(exc)
+
+        def finish():
+            try:
+                result = results.get_nowait()
+            except queue.Empty:
+                self.root.after(100, finish)
+                return
+            self._host_diagnostics_busy = False
+            self.btn_host_diagnostics.state(["!disabled"])
+            if isinstance(result, Exception):
+                messagebox.showerror(title, str(result), parent=self.root)
+                return
+            dialog = tk.Toplevel(self.root)
+            dialog.title(title)
+            dialog.transient(self.root)
+            body = tk.Text(dialog, width=88, height=26, wrap="word")
+            body.pack(fill="both", expand=True, padx=8, pady=8)
+            body.insert("1.0", result)
+            body.configure(state="disabled")
+            ttk.Button(
+                dialog, text=self._task_text("复制 AI 排障报告", "Copy AI Diagnostics"),
+                command=lambda: self._copy_to_clipboard(result),
+            ).pack(anchor="w", padx=8, pady=(0, 8))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(100, finish)
+
     def _on_show_ports(self):
         rows = self._get_selected_rows()
         if not rows:
@@ -11486,6 +11533,36 @@ def _stop_restart_snapshot(pid):
     return not any(is_process_running(process) for process in pids | {pid})
 
 
+def _collect_host_diagnostics(items):
+    from host_diagnostics import collect
+
+    ports = {int(read_api_server_launch_settings().get("port") or _API_DEFAULT_PORT)}
+    if sys.platform == "win32":
+        from remote_access import _load_connection_info
+        ports.update(port for port in _load_connection_info().get("ports", []) if isinstance(port, int))
+
+    def task_statuses():
+        if not HAS_PSUTIL:
+            raise RuntimeError("Process inspection is unavailable")
+        active = {}
+        for process in scan_running_script_processes() + scan_running_exe_processes():
+            path = process.get("script_path")
+            if path:
+                active.setdefault(os.path.normcase(os.path.abspath(path)), process.get("pid"))
+        result = []
+        for item in items:
+            pid = item.get("pid")
+            if not pid or not is_process_running(pid):
+                pid = active.get(os.path.normcase(resolve_script_file_path(item)))
+            result.append({
+                "id": item["id"], "name": item.get("name", ""),
+                "pid": pid, "process_detected": bool(pid),
+            })
+        return result
+
+    return collect(task_statuses, ports=ports)
+
+
 def cli_main(argv=None) -> int:
     """CLI 入口：见 WindowsBatchScriptManager_api_server 或 命令行 --list --start 等。
     argv 为参数列表（不含程序名）；None 时用 sys.argv。供 API 进程内调用。"""
@@ -11568,6 +11645,7 @@ def cli_main(argv=None) -> int:
     ap.add_argument("--stop-all", action="store_true")
     ap.add_argument("--restart-all", action="store_true")
     ap.add_argument("--restart-running", action="store_true")
+    ap.add_argument("--host-diagnostics", action="store_true")
     ap.add_argument("--shutdown", action="store_true", help="Stop all managed scripts then shut down Windows")
     ap.add_argument("--reboot", action="store_true", help="Stop all managed scripts then reboot Windows")
     ap.add_argument("--force", action="store_true", help="Force close apps when shutting down/rebooting (/f)")
@@ -11622,6 +11700,9 @@ def cli_main(argv=None) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         print(json.dumps(output, ensure_ascii=False, indent=2))
+        return 0
+    if args.host_diagnostics:
+        print(json.dumps(_collect_host_diagnostics(items), ensure_ascii=False))
         return 0
     # --add/--update/--export/--import 只动配置，不必扫全系统进程
     need_procs = bool(
