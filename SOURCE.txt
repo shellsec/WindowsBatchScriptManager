@@ -1,11 +1,11 @@
-WindowsBatchScriptManager v1.3.33
+WindowsBatchScriptManager v1.3.34
 License: AGPL-3.0-only
 
 Corresponding source (including build instructions and tests):
-https://github.com/shellsec/WindowsBatchScriptManager/releases/download/v1.3.33/WindowsBatchScriptManager-1.3.33-source.zip
+https://github.com/shellsec/WindowsBatchScriptManager/releases/download/v1.3.34/WindowsBatchScriptManager-1.3.34-source.zip
 
 Release:
-https://github.com/shellsec/WindowsBatchScriptManager/releases/tag/v1.3.33
+https://github.com/shellsec/WindowsBatchScriptManager/releases/tag/v1.3.34
 
 See LICENSE, NOTICE and THIRD_PARTY_NOTICES.md. Third-party components retain
 their original licenses. Modified network deployments must offer their actual

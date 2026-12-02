@@ -147,7 +147,9 @@ Remote Access uses standard SSH and SFTP clients. The HTTP API and MCP below rem
 
 ## Remote API and MCP
 
-**Load API Calls** adds an API health check and a **System Actions** group with Windows restart and shutdown entries. Loading creates templates. Select either system action individually and confirm its target before running it. These entries are skipped by batch starts, schedules, and task chains.
+**Load API Call Examples** adds an API health check and a **System Actions** group with Windows restart and shutdown entries. Loading creates templates. Select either system action individually and confirm its target before running it. These entries are skipped by batch starts, schedules, and task chains.
+
+Use **Open API Page** after starting the local API. **Restart Running Tasks Only** confirms once in the desktop app and reports failures in the status bar. The same operation is available via HTTP `POST /restart-running` and the MCP `restart_running` tool. To use these endpoints with an older API script on disk, restore the bundled API/MCP script in Settings, then restart the API.
 
 Run `WindowsBatchScriptManager.exe` on the server and click **Start API / MCP**. WBSM extracts its bundled `WindowsBatchScriptManager_api_server.py` beside the EXE on first use. The API server needs Python and the packages below. Choose a private API key before making the service reachable from another machine.
 

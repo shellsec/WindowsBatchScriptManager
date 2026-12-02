@@ -147,7 +147,9 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 ## 远程 API 与 MCP
 
-「一键加载 API 调用」会添加 API 健康检查，并在「系统操作」分组添加重启和关闭本机 Windows 的条目。加载只创建模板。系统操作须单独选中，确认目标后手动运行，批量启动、定时和任务串联会跳过这两条。
+「一键加载 API 调用示例」会添加 API 健康检查，并在「系统操作」分组添加重启和关闭本机 Windows 的条目。加载只创建模板。系统操作须单独选中，确认目标后手动运行，批量启动、定时和任务串联会跳过这两条。
+
+启动本机 API 后，可点击「打开 API 页面」。桌面端「仅重启正在运行的任务」只确认一次，失败项显示在状态栏。HTTP 对应 `POST /restart-running`，MCP 对应 `restart_running`。已有旧版 API 脚本时，请在设置中恢复内置 MCP/API 脚本，再重启 API。
 
 在服务器上运行 `WindowsBatchScriptManager.exe`，点击「启动 API / MCP」时会自动把内置的 `WindowsBatchScriptManager_api_server.py` 释放到 EXE 所在目录。API 服务需要服务器上的 Python 和以下依赖。允许其他机器访问前，请设置专用密钥。
 

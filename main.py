@@ -355,6 +355,7 @@ LANGUAGES = {
         "btn_restart": "重启任务",
         "btn_start_all": "全部启动",
         "btn_stop_all": "全部停止",
+        "btn_restart_running": "仅重启正在运行的任务",
         "btn_start_stopped": "其他停止都启动",
         "msg_confirm_batch_action": "确定执行此批量操作吗？",
         "btn_stop_running": "其他启动都停止",
@@ -878,7 +879,7 @@ LANGUAGES = {
         "msg_api_start_failed": "API 启动失败",
         "msg_api_stop_failed": "API 停止失败",
         "check_launch_api_on_start": "启动本工具时自动启动API",
-        "btn_load_api_calls": "一键加载API调用",
+        "btn_load_api_calls": "一键加载 API 调用示例",
         "btn_check_api_env": "检测运行环境",
         "group_local_api": "本机API",
         "status_api_call_hint": "API: %s  一键加载可写入HTTP调用任务",
@@ -917,6 +918,7 @@ LANGUAGES = {
         "btn_restart": "Restart Task",
         "btn_start_all": "Start All",
         "btn_stop_all": "Stop All",
+        "btn_restart_running": "Restart Running Tasks Only",
         "btn_start_stopped": "Start All Stopped",
         "msg_confirm_batch_action": "Do you want to run this action on multiple tasks?",
         "btn_stop_running": "Stop All Running",
@@ -1440,7 +1442,7 @@ LANGUAGES = {
         "msg_api_start_failed": "Failed to start API",
         "msg_api_stop_failed": "Failed to stop API",
         "check_launch_api_on_start": "Launch API when app starts",
-        "btn_load_api_calls": "Load API Calls",
+        "btn_load_api_calls": "Load API Call Examples",
         "btn_check_api_env": "Check Runtime",
         "group_local_api": "Local API",
         "status_api_call_hint": "API: %s  Use Load API Calls to add HTTP tasks",
@@ -2699,7 +2701,7 @@ def start_api_server() -> Optional[subprocess.Popen]:
 
 _API_DEFAULT_PORT = 8765
 _API_AUTH_HEADER = "X-API-Key"
-_API_POST_PATH_NAMES = frozenset({"start", "stop", "restart", "start-all", "stop-all"})
+_API_POST_PATH_NAMES = frozenset({"start", "stop", "restart", "start-all", "stop-all", "restart-running"})
 _API_PATH_MARKERS = ("/list", "/start", "/stop", "/restart", "/status", "/start-all", "/stop-all")
 LOCAL_API_GROUP_NAMES = ("本机API", "Local API")
 API_CALL_TASK_PRESETS = (
@@ -2709,6 +2711,7 @@ API_CALL_TASK_PRESETS = (
     ("api_task_start", "POST", "/start?id=1"),
     ("api_task_stop", "POST", "/stop?id=1"),
     ("api_task_restart", "POST", "/restart?id=1"),
+    ("btn_restart_running", "POST", "/restart-running"),
     ("api_task_start_all", "POST", "/start-all"),
     ("api_task_stop_all", "POST", "/stop-all"),
     ("api_task_reboot", "POST", "/reboot"),
@@ -6082,11 +6085,6 @@ class BatchManagerApp(TaskFeatureMixin):
         ToolTip(self.btn_delete, "Ctrl+D")
         self.btn_duplicate = ttk.Button(row1, text=self._lang["btn_duplicate"], command=self._on_duplicate)
         self.btn_duplicate.pack(side=tk.LEFT, padx=2)
-        self.btn_select_all = ttk.Button(row1, text=self._lang["btn_select_all"], command=self._on_select_all)
-        self.btn_select_all.pack(side=tk.LEFT, padx=2)
-        self.btn_select_none = ttk.Button(row1, text=self._lang["btn_select_none"], command=self._on_select_none)
-        self.btn_select_none.pack(side=tk.LEFT, padx=2)
-        ttk.Separator(row1, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
         self.btn_start = ttk.Button(row1, text=self._lang["btn_start"], command=self._on_start)
         self.btn_start.pack(side=tk.LEFT, padx=2)
         ToolTip(self.btn_start, "Ctrl+S")
@@ -6095,6 +6093,11 @@ class BatchManagerApp(TaskFeatureMixin):
         ToolTip(self.btn_stop, "Ctrl+Q")
         self.btn_restart = ttk.Button(row1, text=self._lang["btn_restart"], command=self._on_restart)
         self.btn_restart.pack(side=tk.LEFT, padx=2)
+        self.btn_select_all = ttk.Button(row1, text=self._lang["btn_select_all"], command=self._on_select_all)
+        self.btn_select_all.pack(side=tk.LEFT, padx=2)
+        self.btn_select_none = ttk.Button(row1, text=self._lang["btn_select_none"], command=self._on_select_none)
+        self.btn_select_none.pack(side=tk.LEFT, padx=2)
+        ttk.Separator(row1, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
         # 批量启停
         row1b = ttk.Frame(ops_block)
         row1b.pack(fill=tk.X, pady=(0, 3))
@@ -6110,6 +6113,8 @@ class BatchManagerApp(TaskFeatureMixin):
         self.btn_start_stopped.pack(side=tk.LEFT, padx=2)
         self.btn_stop_running = ttk.Button(row1b, text=self._lang["btn_stop_running"], command=self._on_stop_running)
         self.btn_stop_running.pack(side=tk.LEFT, padx=2)
+        self.btn_restart_running = ttk.Button(row1b, text=self._lang["btn_restart_running"], command=self._on_restart_running)
+        self.btn_restart_running.pack(side=tk.LEFT, padx=2)
         if sys.platform == "win32":
             self.btn_stop_all_batch = ttk.Button(row1b, text=self._lang["btn_stop_all_batch"], command=self._on_stop_all_batch)
             self.btn_stop_all_batch.pack(side=tk.LEFT, padx=2)
@@ -6142,13 +6147,18 @@ class BatchManagerApp(TaskFeatureMixin):
         self.btn_start_api.pack(side=tk.LEFT, padx=(2, 6))
         self.btn_stop_api = ttk.Button(row_api, text=self._lang["btn_stop_api"], command=self._on_stop_api)
         self.btn_stop_api.pack(side=tk.LEFT, padx=2)
+        self.btn_restart_api = ttk.Button(row_api, text=self._lang["btn_restart_api"], command=self._on_restart_api)
+        self.btn_restart_api.pack(side=tk.LEFT, padx=2)
+        self.btn_open_api_page = ttk.Button(
+            row_api, text=self._task_text("打开 API 页面", "Open API Page"),
+            command=self._open_api_page, state=tk.DISABLED,
+        )
+        self.btn_open_api_page.pack(side=tk.LEFT, padx=2)
         self.btn_copy_mcp_url = ttk.Button(
             row_api, text=self._task_text("复制 MCP 地址", "Copy MCP URL"),
             command=self._copy_mcp_url, state=tk.DISABLED,
         )
         self.btn_copy_mcp_url.pack(side=tk.LEFT, padx=2)
-        self.btn_restart_api = ttk.Button(row_api, text=self._lang["btn_restart_api"], command=self._on_restart_api)
-        self.btn_restart_api.pack(side=tk.LEFT, padx=2)
         self.btn_load_api_calls = ttk.Button(row_api, text=self._lang["btn_load_api_calls"], command=self._on_load_api_call_tasks)
         self.btn_load_api_calls.pack(side=tk.LEFT, padx=2)
         self.btn_check_api_env = ttk.Button(
@@ -6553,6 +6563,18 @@ class BatchManagerApp(TaskFeatureMixin):
     def _mcp_url(self):
         return build_api_call_config(self._current_lan_ip())["base_url"] + "/mcp"
 
+    def _open_api_page(self):
+        if not self._get_api_server_pids_for_ui(force_scan=True):
+            self._update_api_status_label()
+            messagebox.showinfo(
+                self._lang["msg_info"],
+                self._task_text("请先启动本机 API / MCP。", "Start the local API / MCP first."),
+                parent=self.root,
+            )
+            return
+        settings = build_api_call_config("127.0.0.1")
+        webbrowser.open(settings["docs_url"])
+
     def _copy_mcp_url(self):
         self._copy_to_clipboard(self._mcp_url())
 
@@ -6629,6 +6651,7 @@ class BatchManagerApp(TaskFeatureMixin):
         self.btn_start_all.config(text=self._lang["btn_start_all"])
         self.btn_stop_all.config(text=self._lang["btn_stop_all"])
         self.btn_start_stopped.config(text=self._lang["btn_start_stopped"])
+        self.btn_restart_running.config(text=self._lang["btn_restart_running"])
         self.btn_stop_running.config(text=self._lang["btn_stop_running"])
         self.btn_scan_running.config(text=self._lang["btn_scan_running"])
         self.btn_scan_and_add.config(text=self._lang["btn_scan_and_add"])
@@ -6669,6 +6692,7 @@ class BatchManagerApp(TaskFeatureMixin):
             self.btn_stop_api.config(text=self._lang["btn_stop_api"])
         if getattr(self, "btn_restart_api", None):
             self.btn_restart_api.config(text=self._lang["btn_restart_api"])
+        self.btn_open_api_page.config(text=self._task_text("打开 API 页面", "Open API Page"))
         if getattr(self, "btn_load_api_calls", None):
             self.btn_load_api_calls.config(text=self._lang["btn_load_api_calls"])
             self.btn_check_api_env.config(text=self._lang["btn_check_api_env"])
@@ -7818,6 +7842,8 @@ class BatchManagerApp(TaskFeatureMixin):
         if not api_ok:
             if getattr(self, "btn_copy_mcp_url", None):
                 self.btn_copy_mcp_url.config(state=tk.DISABLED)
+            if getattr(self, "btn_open_api_page", None):
+                self.btn_open_api_page.config(state=tk.DISABLED)
             self.label_api_status.config(text=self._lang["status_api_missing"], foreground="orange")
             self._wrap_toolbar_row(self.label_api_status.master)
             return
@@ -7828,6 +7854,8 @@ class BatchManagerApp(TaskFeatureMixin):
             except Exception:
                 self._api_server_popen = None
         pids = self._get_api_server_pids_for_ui(force_scan=force_scan)
+        if getattr(self, "btn_open_api_page", None):
+            self.btn_open_api_page.config(state=tk.NORMAL if pids else tk.DISABLED)
         if getattr(self, "btn_copy_mcp_url", None):
             self.btn_copy_mcp_url.config(state=tk.NORMAL if pids else tk.DISABLED)
         if pids:
@@ -9753,6 +9781,37 @@ class BatchManagerApp(TaskFeatureMixin):
             msg += "；白名单跳过 %d 项" % skipped
         self.status_var.set(msg)
 
+    def _on_restart_running(self):
+        snapshot = _running_restart_targets(self.items, lambda item: item.get("pid"))
+        if not snapshot:
+            self.status_var.set(self._task_text("没有可重启的运行中任务", "No running tasks eligible to restart"))
+            return
+        names = "\n".join(item.get("name", "") for item, _ in snapshot[:15])
+        if len(snapshot) > 15:
+            names += f"\n… ({len(snapshot)})"
+        if not messagebox.askyesno(
+            self._lang["btn_restart_running"], names, parent=self.root, default=messagebox.NO,
+        ):
+            return
+        failed = []
+        for item, pid in snapshot:
+            if item.get("pid") != pid or not _stop_restart_snapshot(pid):
+                failed.append(item.get("name", ""))
+                continue
+            self._cancel_task(item)
+            for key in ("pid", "pid_set_at", "_popen"):
+                item.pop(key, None)
+            request = self._start_single_script(item, trigger="restart-running")
+            if not request and not item.get("_queued"):
+                failed.append(item.get("name", ""))
+        self._sync_tree()
+        summary = self._task_text(
+            "已启动或排队 %d 项，失败 %d 项", "%d started or queued, %d failed",
+        ) % (len(snapshot) - len(failed), len(failed))
+        if failed:
+            summary += " · " + ", ".join(failed)
+        self.status_var.set(summary)
+
     def _on_start_stopped(self):
         """启动所有已停止的任务。"""
         if not self.items or not self._confirm_batch_action("btn_start_stopped"):
@@ -11403,6 +11462,30 @@ class BatchManagerApp(TaskFeatureMixin):
         self.root.mainloop()
 
 
+def _running_restart_targets(items, get_pid):
+    targets = []
+    seen = set()
+    for item in items:
+        if (item.get("system_api_action") or is_system_power_task(item) or _is_http_task_item(item)
+                or item.get("script_type") == "process" or is_service_whitelisted(item.get("path", ""))):
+            continue
+        pid = get_pid(item)
+        if pid and pid not in seen and is_process_running(pid):
+            seen.add(pid)
+            targets.append((item, pid))
+    return targets
+
+
+def _stop_restart_snapshot(pid):
+    if not is_process_running(pid):
+        return False
+    pids = get_process_tree_pids(pid)
+    for child in pids - {pid}:
+        kill_process(child)
+    kill_process(pid)
+    return not any(is_process_running(process) for process in pids | {pid})
+
+
 def cli_main(argv=None) -> int:
     """CLI 入口：见 WindowsBatchScriptManager_api_server 或 命令行 --list --start 等。
     argv 为参数列表（不含程序名）；None 时用 sys.argv。供 API 进程内调用。"""
@@ -11484,6 +11567,7 @@ def cli_main(argv=None) -> int:
     ap.add_argument("--start-all", action="store_true")
     ap.add_argument("--stop-all", action="store_true")
     ap.add_argument("--restart-all", action="store_true")
+    ap.add_argument("--restart-running", action="store_true")
     ap.add_argument("--shutdown", action="store_true", help="Stop all managed scripts then shut down Windows")
     ap.add_argument("--reboot", action="store_true", help="Stop all managed scripts then reboot Windows")
     ap.add_argument("--force", action="store_true", help="Force close apps when shutting down/rebooting (/f)")
@@ -11542,13 +11626,13 @@ def cli_main(argv=None) -> int:
     # --add/--update/--export/--import 只动配置，不必扫全系统进程
     need_procs = bool(
         args.list or args.start or args.stop or args.restart
-        or args.start_all or args.stop_all or args.restart_all
+        or args.start_all or args.stop_all or args.restart_all or args.restart_running
         or args.delete or args.shutdown or args.reboot
         or args.status is not None
     )
     force_scan = bool(
         args.start or args.stop or args.restart
-        or args.start_all or args.stop_all or args.restart_all
+        or args.start_all or args.stop_all or args.restart_all or args.restart_running
         or args.delete or args.shutdown or args.reboot
     )
     run_map = _running_map(force=force_scan) if need_procs else {}
@@ -11848,6 +11932,34 @@ def cli_main(argv=None) -> int:
             print("Stopped", len(stopped), "script(s)")
         return 0
 
+    if args.restart_running:
+        active = _running_map(force=True)
+        for running in scan_running_exe_processes():
+            path = running.get("script_path")
+            if path:
+                active.setdefault(os.path.normcase(os.path.abspath(path)), running.get("pid"))
+        targets = _running_restart_targets(items, lambda item: active.get(os.path.normcase(resolve_script_file_path(item))))
+        restarted = []
+        failed = []
+        selected_ids = {item["id"] for item, _ in targets}
+        for item, pid in targets:
+            record = {"id": item["id"], "name": item.get("name", ""), "previous_pid": pid}
+            if not _stop_restart_snapshot(pid):
+                failed.append({**record, "stage": "stop"})
+                continue
+            p = start_script(
+                item.get("path", ""), effective_work_dir(item), item.get("script_type", "batch"),
+                item.get("interpreter") or None, log_path=_log_path(item),
+                extra_args=item.get("args") or None, env_vars=environment_vars(item) or None,
+            )
+            if p:
+                restarted.append({**record, "pid": p.pid})
+            else:
+                failed.append({**record, "stage": "start", "error": get_last_start_error()})
+        skipped = [{"id": item["id"], "name": item.get("name", "")} for item in items if item["id"] not in selected_ids]
+        print(json.dumps({"ok": not failed, "restarted": restarted, "failed": failed, "skipped": skipped}, ensure_ascii=False))
+        return 0
+
     if args.restart_all:
         stopped = []
         skipped_whitelist = []
@@ -11925,7 +12037,7 @@ if __name__ == "__main__":
     start_minimized_cli = _pop_gui_flag("--minimized")
     if len(sys.argv) >= 2:
         first = (sys.argv[1] or "").strip().lower()
-        if first in ("--list", "-l", "--status", "--start", "--stop", "--restart", "--start-all", "--stop-all", "--restart-all",
+        if first in ("--list", "-l", "--status", "--start", "--stop", "--restart", "--start-all", "--stop-all", "--restart-all", "--restart-running",
                      "--config-path", "--add", "--delete", "--update", "--export", "--import", "--replace", "--json") or first.startswith("--"):
             sys.exit(cli_main())
     BatchManagerApp(start_minimized_cli=start_minimized_cli).run()

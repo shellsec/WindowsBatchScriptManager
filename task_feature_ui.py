@@ -296,7 +296,8 @@ class TaskFeatureMixin:
         if ident in self._task_active or ident in self._task_queue.pending:return True
         if item.get('pid') and core.is_process_running(item['pid']):return True
         by_id={i['id']:i for i in self.items}
-        for dependency in core._parse_dep_ids(item.get('depends_on')):
+        dependencies = [] if trigger == 'restart-running' else core._parse_dep_ids(item.get('depends_on'))
+        for dependency in dependencies:
             if dependency not in by_id:
                 self.status_var.set(self._task_text(f'依赖任务不存在：{dependency}', f'Missing dependency: {dependency}'))
                 return False
@@ -314,6 +315,7 @@ class TaskFeatureMixin:
         def ready(ident):
             item=by_id.get(ident)
             if not item:return False
+            if self._task_requests.get(ident, {}).get('trigger') == 'restart-running':return True
             if not core._are_deps_running(item,self.items):return False
             delay=max(0,float(item.get('delay_after_dep') or 0))
             if delay:
@@ -400,6 +402,7 @@ class TaskFeatureMixin:
                     now=time.time();history=[t for t in item.get('_restart_history',[]) if now-t<60]+[now];item['_restart_history']=history
                     if len(history)>5:
                         item['auto_restart']=False;item['_crash_loop']=True;retry=False;self._save_config()
+                if run.get('trigger') == 'restart-running':continue
                 if success:self._dispatch_task_chain(item,'on_success',run['trail'])
                 if retry:self._enqueue_task(item,'restart',run['trail'])
                 elif not success:self._dispatch_task_chain(item,'on_failure',run['trail'])

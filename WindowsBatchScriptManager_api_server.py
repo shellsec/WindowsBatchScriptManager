@@ -87,7 +87,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.33"
+    __version__ = "1.3.34"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -347,6 +347,11 @@ MCP_TOOLS = [
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
+        "name": "restart_running",
+        "description": "只重启调用开始时正在运行的任务。",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
         "name": "stop_all",
         "description": "停止列表中全部脚本。",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -407,6 +412,8 @@ def execute_mcp_tool(name, arguments):
         return _cli_to_text(*run_cli("--restart", sid))
     if name == "start_all":
         return _cli_to_text(*run_cli("--start-all"))
+    if name == "restart_running":
+        return _cli_to_text(*run_cli("--restart-running"))
     if name == "stop_all":
         return _cli_to_text(*run_cli("--stop-all"))
     return "Unknown tool: %s" % name, True
@@ -910,6 +917,14 @@ def create_app():
             return JSONResponse(content=__import__("json").loads(out))
         except Exception:
             return PlainTextResponse(out)
+
+    @app.post("/restart-running")
+    def api_restart_running(x_api_key: str = Header(None, alias="X-API-Key")):
+        require_api_key(x_api_key)
+        out, err, code = run_cli("--restart-running")
+        if code != 0:
+            raise HTTPException(status_code=500, detail=err or out or "failed")
+        return JSONResponse(content=json.loads(out))
 
     @app.post("/restart-all")
     def api_restart_all(x_api_key: str = Header(None, alias="X-API-Key")):
