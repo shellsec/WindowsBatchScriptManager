@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -17,6 +18,94 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import winreg
+
+import browser_runtime
+import desktop_mcp
+
+
+def _desktop_mcp_root():
+    return _browser_root().parent / "Windows-MCP"
+
+
+def _browser_root():
+    return Path(os.environ["LOCALAPPDATA"]) / "WindowsBatchScriptManager" / "Browser"
+
+
+def _probe_browser(runtime, executable, account, password):
+    probe = runtime / "browser_probe.cjs"
+    if not probe.exists():
+        shutil.copyfile(Path(__file__).with_name(probe.name), probe)
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    grant = subprocess.run(
+        [str(system / "icacls.exe"), str(runtime), "/grant",
+         f"{os.environ['COMPUTERNAME']}\\{account}:(OI)(CI)(RX)"],
+        capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if grant.returncode:
+        raise OSError("Could not grant the remote account read access to the browser runtime.")
+    request = {
+        "account": account,
+        "password": password,
+        "node": str(runtime / browser_runtime.NODE),
+        "arguments": subprocess.list2cmdline([str(probe), str(runtime), str(executable)]),
+    }
+    script = """
+$ErrorActionPreference = 'Stop'
+$request = [Console]::In.ReadToEnd() | ConvertFrom-Json
+$secret = ConvertTo-SecureString $request.password -AsPlainText -Force
+$credential = New-Object Management.Automation.PSCredential -ArgumentList (
+    "$env:COMPUTERNAME\\$($request.account)", $secret)
+try {
+    $process = Start-Process -FilePath $request.node -ArgumentList $request.arguments `
+        -Credential $credential -WorkingDirectory $env:SystemRoot -LoadUserProfile `
+        -WindowStyle Hidden -Wait -PassThru
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 2
+}
+exit $process.ExitCode
+"""
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    process = subprocess.run(
+        [str(_powershell_path()), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+        input=json.dumps(request).encode("ascii"), capture_output=True, timeout=75,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if process.returncode == 2:
+        raise OSError("Could not run the browser as the remote account. Check the account password and local sign-in policy.")
+    if process.returncode:
+        raise RuntimeError("Playwright could not open a blank page as the remote account.")
+
+
+def _browser_handoff(account):
+    root = _browser_root()
+    record = browser_runtime.active_runtime(root)
+    if not record or record.get("account") != account:
+        return {"status": "not-ready"}
+    runtime = root / record["directory"]
+    if not isinstance(record.get("browser"), str) or record.get("browserSource") not in ("system", "download"):
+        return {"status": "not-ready"}
+    executable = runtime / record["browser"]
+    probe = runtime / "browser_probe.cjs"
+    node = runtime / browser_runtime.NODE
+    playwright = runtime / browser_runtime.PLAYWRIGHT
+    if not all(path.is_file() for path in (node, probe, executable, playwright / "package.json")):
+        return {"status": "not-ready"}
+    if (runtime / "stopped").exists():
+        return {"status": "stopped", "playwrightVersion": record.get("version", browser_runtime.VERSION)}
+    command = "& " + " ".join(map(_literal, (node, probe, runtime, executable, "https://example.com")))
+    return {
+        "status": "ready", "playwrightVersion": record.get("version", browser_runtime.VERSION),
+        "browserSource": record["browserSource"],
+        "nodeExecutable": str(node),
+        "playwrightModule": str(playwright),
+        "browserExecutable": str(executable),
+        "launchOptions": {"executablePath": str(executable), "headless": True},
+        "powerShellScreenshotExample": command,
+        "powerShellNamedProfileExample": command + " 'waf'",
+        "profileDirectory": "WBSM-Browser-Profiles",
+        "sftpDirectory": "WBSM-Screenshots",
+    }
 
 
 def _literal(value):
@@ -62,7 +151,7 @@ def _bundled_installer():
     return installers[0] if len(installers) == 1 else None
 
 
-def _configure(request):
+def _configure(request, *, elevate=True):
     root = Path(__file__).resolve().parent
     installer = _bundled_installer()
     request["installer"] = str(installer) if installer else ""
@@ -83,15 +172,33 @@ def _configure(request):
             f"-ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}' "
             "-Verb RunAs -Wait -PassThru; exit $p.ExitCode"
         )
+        invocation = ["-Command", launcher] if elevate else ["-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded]
         process = subprocess.run(
-            [str(_powershell_path()), "-NoProfile", "-NonInteractive", "-Command", launcher],
+            [str(_powershell_path()), "-NoProfile", "-NonInteractive", *invocation],
             capture_output=True,
             creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=None if elevate else 25,
         )
         result = result_file.read_text(encoding="utf-8-sig").strip()
         if result:
             return json.loads(result)
         return {"error": f"Administrator setup did not return a result ({process.returncode})."}
+
+
+def import_ssh_key(account, public_key):
+    if not isinstance(account, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,19}", account):
+        raise ValueError("Provide the current WBSM remote account.")
+    if not isinstance(public_key, str) or not 1 <= len(public_key) <= 16384 or not re.fullmatch(
+        r"(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) [A-Za-z0-9+/]+={0,2}(?: [^\x00-\x1f\x7f]+)?",
+        public_key,
+    ):
+        raise ValueError("Provide one OpenSSH public key line.")
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        raise PermissionError("This WBSM process has no Windows authorization to import SSH keys.")
+    result = _configure({"action": "key", "account": account, "publicKey": public_key}, elevate=False)
+    if error := result.get("error"):
+        raise OSError(error)
+    return {"account": result["account"], "importedKeyFingerprint": result["importedKeyFingerprint"]}
 
 
 def starts_with_wbsm():
@@ -153,6 +260,7 @@ def _connection_handoff(connection, detected_public_ip=None):
     ]
     ports = connection.get("ports") or [22]
     account = connection["account"]
+    browser = _browser_handoff(account)
     try:
         detected_ip = ipaddress.ip_address(detected_public_ip)
     except ValueError:
@@ -172,6 +280,7 @@ def _connection_handoff(connection, detected_public_ip=None):
         "hostKeyFingerprints": connection.get("hostKeyFingerprints") or [],
         "directories": connection.get("directories") or [],
         "services": connection.get("services") or [],
+        "browserEnvironment": browser,
         "verification": connection.get("verification") or "Check SSH login and SFTP from the development machine.",
         "sshCommands": [f"ssh -p {port} -l {account} {host}" for host in hosts for port in ports],
         "sftpCommands": [f"sftp -P {port} {account}@{host}" for host in hosts for port in ports],
@@ -191,6 +300,16 @@ def _connection_handoff(connection, detected_public_ip=None):
             "\n\n登录后用 SSH 执行 hostname，用 SFTP 执行 pwd。两项通过后继续我交代的任务。"
             "失败时报告试过的入口、失败阶段和操作者下一步要做什么。"
             "文件操作权限不足时，报告具体路径和所需权限，请操作者在 WBSM 授权。"
+            + (
+                "\n\n需要截图时，在远程 PowerShell 使用 browserEnvironment 的命令示例，"
+                "将示例网址替换为已获授权的目标。命令会返回 PNG 路径，再通过 SFTP 取回。"
+                "需要识别元素、点击或输入时，上传 Node.js 脚本，通过 nodeExecutable 启动，"
+                "使用 require(playwrightModule) 加载 Playwright，并把 launchOptions 传给 chromium.launch。"
+                "需要保留登录会话时使用命名 Profile 示例，同一个 Profile 一次只运行一个任务。"
+                "SSH 非交互会话使用无头模式，需要可见窗口时须在交互式 Windows 桌面会话内运行。"
+                "需要登录的网站应使用站点授权的账号或会话，交互认证交给操作者完成。"
+                if browser["status"] == "ready" else ""
+            )
         ),
     }
 
@@ -280,8 +399,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     dialog.transient(parent)
     dialog.columnconfigure(0, weight=1)
     output = tk.Text(dialog, height=11, width=74, wrap="word", state="disabled")
-    output.grid(row=7, column=0, sticky="nsew", padx=8, pady=8)
-    dialog.rowconfigure(7, weight=1)
+    output.grid(row=9, column=0, sticky="nsew", padx=8, pady=8)
+    dialog.rowconfigure(9, weight=1)
     results = queue.Queue()
     connection = {}
     directory_drafts = {}
@@ -290,6 +409,172 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     saved_startup = start_with_app.get()
     current_service_status = "Unknown"
     service_status = tk.StringVar(master=dialog, value="正在查看服务 / Checking service")
+    browser_status = tk.StringVar(master=dialog, value="未安装或未验收 / Not ready")
+    browser_busy = False
+    browser_results = queue.Queue()
+
+    def refresh_browser():
+        account = connection.get("account")
+        browser = _browser_handoff(account) if account else {"status": "not-ready"}
+        ready = browser["status"] == "ready"
+        stopped = browser["status"] == "stopped"
+        if not browser_busy:
+            if ready:
+                source = "系统 / System" if browser["browserSource"] == "system" else "下载 / Download"
+                browser_status.set(f"已就绪 / Ready · Playwright {browser['playwrightVersion']} · {source}")
+            else:
+                browser_status.set("已停止 / Stopped" if stopped else "未安装或未验收 / Not ready")
+        browser_button.configure(text="修复或更新 / Repair or Update" if ready or stopped else
+                                 "启用浏览器自动化 / Enable Browser Automation")
+        browser_button.state(["!disabled"] if account and not browser_busy else ["disabled"])
+        browser_zip_button.state(["!disabled"] if account and not browser_busy else ["disabled"])
+        browser_toggle_button.configure(text="继续接入 / Resume" if stopped else "停止新截图 / Stop New Captures")
+        browser_toggle_button.state(["!disabled"] if (ready or stopped) and not browser_busy else ["disabled"])
+        browser_remove_button.state(["!disabled"] if not browser_busy and
+                                    any(_browser_root().glob("runtime-*")) else ["disabled"])
+
+    def poll_browser():
+        nonlocal browser_busy
+        while not browser_results.empty():
+            finished, result = browser_results.get_nowait()
+            if finished:
+                browser_busy = False
+                refresh_browser()
+                if result:
+                    messagebox.showerror(dialog.title(), result, parent=dialog)
+                elif connection.get("account"):
+                    show_result(connection_summary(connection))
+                return
+            browser_status.set(result)
+        dialog.after(150, poll_browser)
+
+    def install_browser(*, offline=None):
+        nonlocal browser_busy
+        account = connection.get("account")
+        if browser_busy or not account:
+            return
+        preview = browser_runtime.installation_preview(_browser_root())
+        detection = [
+            "检测到的浏览器 / Detected browsers",
+            *(f"• {row['path']} ({row['version'] or '版本未知 / version unknown'})"
+              for row in preview["browsers"]),
+            "",
+            "运行组件候选 / Runtime candidates",
+            *(f"• {row['name']} · {', '.join(row['candidates']) or '未找到 / not found'}"
+              for row in preview["components"]),
+            "",
+            "候选组件须通过校验和启动验收才会复用。"
+        ]
+        if not preview["browsers"]:
+            detection.insert(1, "• 未找到 / None")
+        if offline:
+            detection.append("离线 ZIP 安装无需下载组件。")
+        else:
+            detection.append(
+                f"下载量上限：仅运行组件约 {preview['libraryBytes'] / 1048576:.0f} MiB，"
+                f"含备用浏览器约 {preview['fullBytes'] / 1048576:.0f} MiB。"
+                "\nEstimated payload: libraries only or full bundle, respectively."
+            )
+        show_result("\n".join(detection))
+        password = current_password or simpledialog.askstring(
+            dialog.title(), f"请输入 {account} 的 Windows 密码以验收浏览器。\n"
+            f"Enter the Windows password for {account} to verify the browser.", parent=dialog, show="*",
+        )
+        if not password:
+            return
+        browser_busy = True
+        browser_button.state(["disabled"])
+        browser_zip_button.state(["disabled"])
+        browser_status.set("正在准备 / Preparing…")
+
+        def run():
+            try:
+                def verify(runtime, browser):
+                    _probe_browser(runtime, browser, account, password)
+
+                def report(phase, detail):
+                    browser_results.put((False, f"{phase}: {detail}"))
+
+                if offline:
+                    browser_runtime.install(_browser_root(), browser_runtime.WINDOWS_X64, verify, report,
+                                            account=account, offline=offline)
+                else:
+                    browser_runtime.install_online(_browser_root(), verify, report, account=account)
+                browser_results.put((True, None))
+            except Exception as error:
+                browser_results.put((True, str(error)))
+
+        threading.Thread(target=run, daemon=True).start()
+        dialog.after(150, poll_browser)
+
+    def install_browser_zip():
+        filename = filedialog.askopenfilename(
+            parent=dialog, title="选择浏览器运行环境 ZIP / Select Browser Runtime ZIP",
+            filetypes=[("Browser Runtime ZIP", "*.zip")],
+        )
+        if filename:
+            install_browser(offline=filename)
+
+    def uninstall_browser():
+        nonlocal browser_busy
+        if browser_busy or not messagebox.askokcancel(
+            dialog.title(),
+            "卸载浏览器运行环境？WBSM 会保留 Profile 和已保存的截图。\n"
+            "Uninstall the browser runtime? WBSM keeps browser profiles and saved screenshots.",
+            parent=dialog,
+        ):
+            return
+        browser_busy = True
+        refresh_browser()
+        browser_status.set("正在卸载 / Uninstalling…")
+
+        def run():
+            try:
+                browser_runtime.uninstall(_browser_root())
+                browser_results.put((True, None))
+            except OSError as error:
+                browser_results.put((True, str(error)))
+
+        threading.Thread(target=run, daemon=True).start()
+        dialog.after(150, poll_browser)
+
+    def toggle_browser():
+        account = connection.get("account")
+        if not account or browser_busy:
+            return
+        try:
+            browser_runtime.toggle_captures(_browser_root(), account)
+        except OSError as error:
+            messagebox.showerror(dialog.title(), str(error), parent=dialog)
+        refresh_browser()
+        show_result(connection_summary(connection))
+
+    def install_desktop_mcp():
+        reports = queue.Queue()
+        install_mcp_button.state(["disabled"])
+        mcp_status.set("正在准备 / Preparing…")
+
+        def run():
+            try:
+                desktop_mcp.install(_desktop_mcp_root(), lambda phase, detail: reports.put((False, f"{phase}: {detail}")))
+                reports.put((True, ""))
+            except Exception as error:
+                reports.put((True, str(error)))
+
+        def poll_install():
+            while not reports.empty():
+                finished, result = reports.get_nowait()
+                if finished:
+                    install_mcp_button.state(["!disabled"])
+                    mcp_status.set("安装失败 / Failed" if result else "已安装 / Installed")
+                    if result:
+                        messagebox.showerror(dialog.title(), result, parent=dialog)
+                    return
+                mcp_status.set(result)
+            dialog.after(150, poll_install)
+
+        threading.Thread(target=run, daemon=True).start()
+        dialog.after(150, poll_install)
 
     port_status = tk.StringVar(master=dialog, value="SSH/SFTP: —")
 
@@ -482,6 +767,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         refresh_service.state(["!disabled"])
         uninstall_ssh.state(["!disabled"])
         startup.state(["!disabled"])
+        refresh_browser()
         dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
 
     def start(action, **options):
@@ -492,7 +778,8 @@ def show_remote_access(parent, get_public_ip=lambda: None):
             enable, disable, change_account, change_password, import_key,
             copy_button, copy_account, copy_password, copy_ssh, startup,
             start_service, stop_service, restart_service, refresh_service,
-            uninstall_ssh, change_port, grant_directory,
+            uninstall_ssh, change_port, grant_directory, browser_button, browser_zip_button, browser_remove_button,
+            browser_toggle_button,
         ):
             control.state(["disabled"])
         dialog.protocol("WM_DELETE_WINDOW", lambda: None)
@@ -846,7 +1133,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 )
                 return
             editor.destroy()
-            start("key", publicKey=key)
+            start("key", account=connection["account"], publicKey=key)
 
         def browse():
             filename = filedialog.askopenfilename(
@@ -990,4 +1277,35 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         cleanup_bar, text="复制生产审批约定 / Copy Production Approval",
         command=lambda: copy_text(PRODUCTION_APPROVAL_INSTRUCTIONS),
     ).pack(side="left", padx=4)
+    browser_bar = ttk.Frame(dialog)
+    browser_bar.grid(row=7, column=0, sticky="w", padx=8, pady=(0, 6))
+    browser_button = ttk.Button(
+        browser_bar, text="安装浏览器环境 / Install Browser Environment", command=install_browser,
+    )
+    browser_button.pack(side="left", padx=(0, 8))
+    browser_zip_button = ttk.Button(
+        browser_bar, text="离线安装 / Install from ZIP", command=install_browser_zip,
+    )
+    browser_zip_button.pack(side="left", padx=(0, 8))
+    browser_toggle_button = ttk.Button(browser_bar, command=toggle_browser)
+    browser_toggle_button.pack(side="left", padx=(0, 8))
+    browser_remove_button = ttk.Button(
+        browser_bar, text="卸载浏览器环境 / Uninstall Browser", command=uninstall_browser,
+    )
+    browser_remove_button.pack(side="left", padx=(0, 8))
+    mcp_bar = ttk.Frame(dialog)
+    mcp_bar.grid(row=8, column=0, sticky="w", padx=8, pady=(0, 6))
+    install_mcp_button = ttk.Button(
+        mcp_bar, text="安装本机 Windows-MCP / Install Local Windows-MCP", command=install_desktop_mcp,
+    )
+    install_mcp_button.pack(side="left", padx=(0, 8))
+    ttk.Button(
+        mcp_bar, text="复制配置 / Copy Configuration",
+        command=lambda: copy_text(json.dumps(desktop_mcp.config(_desktop_mcp_root()), ensure_ascii=False, indent=2)),
+    ).pack(side="left", padx=(0, 8))
+    mcp_status = tk.StringVar(
+        master=dialog, value="已安装 / Installed" if desktop_mcp.is_ready(_desktop_mcp_root()) else "",
+    )
+    ttk.Label(mcp_bar, textvariable=mcp_status).pack(side="left")
+    ttk.Label(browser_bar, textvariable=browser_status).pack(side="left")
     start("status")

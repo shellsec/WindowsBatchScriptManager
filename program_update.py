@@ -132,7 +132,7 @@ def check_release(current, *, progress=None):
     return Release(version, package, checksum, match[1].lower() if match else "")
 
 
-def _download_package(url, payload, expected_digest, *, progress=None):
+def _download_package(url, payload, expected_digest, *, progress=None, max_bytes=MAX_PACKAGE_BYTES):
     digest = hashlib.sha256()
     total = 0
     with _open(url) as response:
@@ -141,7 +141,7 @@ def _download_package(url, payload, expected_digest, *, progress=None):
         started = last_report = time.monotonic()
         while chunk := response.read(128 * 1024):
             total += len(chunk)
-            if total > MAX_PACKAGE_BYTES:
+            if total > max_bytes:
                 raise ValueError("Update package is too large.")
             digest.update(chunk)
             payload.write(chunk)

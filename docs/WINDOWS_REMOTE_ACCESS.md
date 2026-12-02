@@ -46,3 +46,28 @@ SFTP 批处理示例需要公钥认证。初次使用密码时，可在本地终
 - **交互。** 默认脚本运行禁止终端提示，保留远端输出和退出码。确实需要文本输入时，从有终端的开发端运行 `--interactive`。GUI 弹窗需要对应的 Windows 桌面会话。
 
 SSH 会话可以执行普通部署账号有权执行的命令，SFTP 也继承该账号按 Windows ACL 已有的权限。为服务授权前核对其运行身份，写入高权限服务会加载的程序或脚本等同于授予对该运行环境的控制。
+
+## 浏览器运行环境验收
+
+在线安装优先使用官方组件源和备用镜像。如果两者均不可用，WBSM 会查询当前版本的官方 GitHub Releases。只有存在带 SHA-256 的匹配浏览器 ZIP 时才尝试备用下载，并逐个校验 ZIP 内的组件。发布时可运行 `python build_browser_zip.py dist/WBSM-Browser-Runtime-Playwright-1.65.2-win-x64.zip` 生成该文件。
+
+After the browser runtime reports **Ready**, save the connection JSON from
+**Copy AI Connection**. Use an existing authorized SSH identity and an IPv4
+address reachable from the development machine.
+
+```console
+python tests/browser_ssh_smoke.py connection.json 192.0.2.10 path/to/identity
+```
+
+The test checks the ED25519 host fingerprint in the connection information,
+then runs a headless browser in a noninteractive SSH session. It exercises
+navigation, locating elements, input, clicking and screenshots on a fixture
+served on the Windows host's loopback interface. It downloads the generated
+PNG with SFTP and verifies its SHA-256. The test leaves the PNG in the remote
+account's `WBSM-Screenshots` directory.
+
+## API / MCP 公钥接入
+
+API 服务启用鉴权并配置自定义 API 密钥后，可以通过独立环境变量 `WBSM_SSH_ENROLLMENT_KEY` 开启自助接入。值至少 24 个字符，且须与 API 密钥不同。只有已有 Windows 权限的 WBSM 进程可以完成导入，API 调用不会弹出 UAC 或自动提权。凭据应通过受信任的 HTTPS 或本机连接传递。
+
+向 `POST /remote-access/ssh-keys` 提交 `account` 和单行 `publicKey`，同时在请求头提供 `X-API-Key`、`X-WBSM-SSH-Enrollment-Key`。MCP 客户端使用相同请求头，可调用 `import_ssh_public_key`。API 页面可复制接入说明，密钥由管理员单独发放。新公钥共享当前远程账号已有的目录权限。

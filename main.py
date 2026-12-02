@@ -11679,6 +11679,7 @@ def cli_main(argv=None) -> int:
     ap.add_argument("--restart-all", action="store_true")
     ap.add_argument("--restart-running", action="store_true")
     ap.add_argument("--host-diagnostics", action="store_true")
+    ap.add_argument("--import-ssh-public-key", metavar="REQUEST", help=argparse.SUPPRESS)
     ap.add_argument("--check-program-update", action="store_true")
     ap.add_argument("--request-program-update", metavar="VERSION")
     ap.add_argument("--shutdown", action="store_true", help="Stop all managed scripts then shut down Windows")
@@ -11724,6 +11725,21 @@ def cli_main(argv=None) -> int:
 
     if args.config_path:
         print(CONFIG_PATH.resolve())
+        return 0
+
+    if args.import_ssh_public_key:
+        try:
+            from remote_access import import_ssh_key
+            import base64
+            request = json.loads(base64.b64decode(args.import_ssh_public_key, validate=True))
+            if not isinstance(request, dict) or set(request) != {"account", "publicKey"}:
+                raise ValueError("Provide exactly account and publicKey.")
+            output = import_ssh_key(request["account"], request["publicKey"])
+        except ValueError as exc:
+            output = {"error": str(exc), "status": 400}
+        except (PermissionError, OSError, subprocess.TimeoutExpired) as exc:
+            output = {"error": str(exc), "status": 503}
+        print(json.dumps(output, ensure_ascii=False))
         return 0
 
     if args.check_program_update or args.request_program_update is not None:

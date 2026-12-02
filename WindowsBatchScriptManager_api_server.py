@@ -76,6 +76,8 @@ Python 安装（仅 API 脚本需要；主程序 exe 不需要 Python）：
   curl "http://主机:8765/stop-all"
   curl "http://主机:8765/restart-all"
 """
+import base64
+import hmac
 import json
 import os
 import socket
@@ -88,7 +90,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.40"
+    __version__ = "1.3.41"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -97,6 +99,7 @@ MAIN_SCRIPT = ROOT / "main.py"
 API_KEY = os.environ.get("API_KEY", "change-me-in-production")
 # 是否关闭鉴权（默认开启鉴权；仅 --no-auth 时设为 True）
 DISABLE_AUTH = False
+SSH_ENROLLMENT_KEY = os.environ.get("WBSM_SSH_ENROLLMENT_KEY", "")
 # 是否开启根路径 HTML 接入说明（默认开启；--no-docs 关闭）
 ENABLE_DOCS = True
 
@@ -381,10 +384,42 @@ def _cli_to_text(out, err, code):
     return text, True
 
 
-def execute_mcp_tool(name, arguments):
+def _ssh_enrollment_enabled():
+    return (
+        not DISABLE_AUTH and bool(API_KEY) and API_KEY != "change-me-in-production"
+        and len(SSH_ENROLLMENT_KEY) >= 24 and SSH_ENROLLMENT_KEY != API_KEY
+    )
+
+
+def enroll_ssh_key(arguments, enrollment_key):
+    if not _ssh_enrollment_enabled():
+        return {"error": "SSH self-enrollment is disabled.", "status": 403}
+    if not enrollment_key or not hmac.compare_digest(enrollment_key.encode(), SSH_ENROLLMENT_KEY.encode()):
+        return {"error": "Invalid or missing X-WBSM-SSH-Enrollment-Key.", "status": 401}
+    if set(arguments) != {"account", "publicKey"} or not all(isinstance(value, str) for value in arguments.values()):
+        return {"error": "Provide exactly account and publicKey.", "status": 400}
+    request = json.dumps(arguments, ensure_ascii=False).encode("utf-8")
+    if len(request) > 8192:
+        return {"error": "The SSH public key request is too large.", "status": 400}
+    encoded = base64.b64encode(request).decode("ascii")
+    out, err, code = run_cli("--import-ssh-public-key", encoded, timeout=40)
+    if not code:
+        try:
+            result = json.loads(out)
+            if isinstance(result, dict) and (result.get("error") or result.get("importedKeyFingerprint")):
+                return result
+        except ValueError:
+            pass
+    return {"error": "The WBSM process could not import this public key.", "status": 503}
+
+
+def execute_mcp_tool(name, arguments, enrollment_key=None):
     """执行 MCP 工具，返回 (text, is_error)。"""
     if not isinstance(arguments, dict):
         return 'arguments must be an object', True
+    if name == "import_ssh_public_key":
+        result = enroll_ssh_key(arguments, enrollment_key)
+        return json.dumps(result, ensure_ascii=False), bool(result.get("error"))
     if name == "get_host_diagnostics":
         if arguments:
             return "This tool takes no arguments.", True
@@ -431,7 +466,7 @@ def execute_mcp_tool(name, arguments):
     return "Unknown tool: %s" % name, True
 
 
-def handle_mcp_message(msg):
+def handle_mcp_message(msg, enrollment_key=None):
     """处理一条 JSON-RPC 消息。通知返回 None。"""
     if not isinstance(msg, dict):
         return _mcp_err(None, -32600, "Invalid Request")
@@ -456,13 +491,25 @@ def handle_mcp_message(msg):
     if method == "ping":
         return _mcp_ok(id_, {})
     if method == "tools/list":
-        return _mcp_ok(id_, {"tools": MCP_TOOLS})
+        tools = MCP_TOOLS
+        if _ssh_enrollment_enabled():
+            tools = [*tools, {
+                "name": "import_ssh_public_key",
+                "description": "Enroll a public key for the existing WBSM SSH account. Requires the enrollment header.",
+                "inputSchema": {"type": "object", "properties": {
+                    "account": {"type": "string"}, "publicKey": {"type": "string"},
+                }, "required": ["account", "publicKey"], "additionalProperties": False},
+            }]
+        return _mcp_ok(id_, {"tools": tools})
     if method == "tools/call":
         name = str(params.get("name") or "")
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
             arguments = {}
-        text, is_error = execute_mcp_tool(name, arguments)
+        if name == "import_ssh_public_key":
+            text, is_error = execute_mcp_tool(name, arguments, enrollment_key)
+        else:
+            text, is_error = execute_mcp_tool(name, arguments)
         return _mcp_ok(id_, {
             "content": [{"type": "text", "text": text}],
             "isError": bool(is_error),
@@ -516,6 +563,7 @@ def build_docs_html(request) -> str:
         "authEnabled": (not DISABLE_AUTH),
         "apiKey": "" if DISABLE_AUTH else "YOUR_API_KEY",
         "mcpPath": "/mcp",
+        "sshEnrollmentEnabled": _ssh_enrollment_enabled(),
     }
     cfg_json = json.dumps(cfg, ensure_ascii=False).replace("<", "\\u003c")
     return DOCS_HTML.replace("__CFG_JSON__", cfg_json)
@@ -559,6 +607,10 @@ DOCS_HTML = r"""<!DOCTYPE html>
 <h1>Batch Script Manager · API / MCP</h1>
 <p class="sub">局域网接入说明。服务不会自动打开本页；用浏览器访问当前 IP 的 <code>/</code> 即可。IP 变了后打开新地址，本页示例会跟着变。</p>
 <p id="authNote" class="note"></p>
+<div class="card" id="sshEnrollmentCard" hidden>
+  <button class="btn" type="button" onclick="copySshEnrollment()">复制 AI 公钥接入说明</button>
+  <span id="sshEnrollmentCopied" role="status"></span>
+</div>
 
 <h2>主机体检</h2>
 <section class="card" aria-label="主机体检">
@@ -688,6 +740,16 @@ function copyMcp(kind){
   copyText(mcpJson(base), "mcpCopied");
   document.getElementById("mcpPreview").textContent = mcpJson(base);
 }
+function copySshEnrollment(){
+  copyText([
+    "将当前开发机上已有 SSH 密钥对应的单行 .pub 公钥提交到 " + originBase() + "/remote-access/ssh-keys。",
+    "使用 POST JSON，字段为 account（WBSM 远程账号）和 publicKey（公钥行）。",
+    "凭据由操作者单独提供，分别放在 X-API-Key 和 X-WBSM-SSH-Enrollment-Key 请求头。",
+    "也可以在相同请求头下调用 MCP 的 import_ssh_public_key。不要提交私钥。",
+    "导入后先核对 SSH 主机指纹，再用匹配的本地私钥验证 SSH 和 SFTP。"
+  ].join("\n"), "sshEnrollmentCopied");
+}
+document.getElementById("sshEnrollmentCard").hidden = !CFG.sshEnrollmentEnabled;
 function setupDiagnostics(){
   const form = document.getElementById("diagForm");
   const key = document.getElementById("diagKey");
@@ -888,6 +950,17 @@ def create_app():
     def api_source():
         return source_info()
 
+    @app.post("/remote-access/ssh-keys")
+    def api_enroll_ssh_key(
+        body: dict = Body(...), x_api_key: str = Header(None, alias="X-API-Key"),
+        enrollment_key: str = Header(None, alias="X-WBSM-SSH-Enrollment-Key"),
+    ):
+        require_api_key(x_api_key)
+        result = enroll_ssh_key(body, enrollment_key)
+        if result.get("error"):
+            raise HTTPException(status_code=result["status"], detail=result["error"])
+        return result
+
     def _mcp_headers(session_id=None, extra=None):
         headers = {
             "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
@@ -913,6 +986,9 @@ def create_app():
         headers = _mcp_headers(session_id)
 
         def _dispatch(item):
+            enrollment_key = request.headers.get("X-WBSM-SSH-Enrollment-Key")
+            if enrollment_key:
+                return handle_mcp_message(item, enrollment_key)
             return handle_mcp_message(item)
 
         if isinstance(body, list):

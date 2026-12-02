@@ -451,7 +451,37 @@ function Get-DeploymentKeyRows([string[]]$Lines) {
     } finally { $hash.Dispose() }
 }
 
+function Enter-DeploymentKeyWriteLock {
+    $lockPath = Join-Path $sshData 'wbsm-key-write.lock'
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        try { return [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch [IO.IOException] {
+            if ($attempt -eq 39) { throw 'The WBSM public key file is busy. Retry shortly.' }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
+
+function Write-DeploymentKeyLines([string]$Path, [string[]]$Lines) {
+    $staged = "$Path.$([Guid]::NewGuid().ToString('N')).tmp"
+    $backup = "$staged.bak"
+    try {
+        [IO.File]::WriteAllLines($staged, $Lines)
+        [IO.File]::Replace($staged, $Path, $backup)
+    } finally {
+        Remove-Item -LiteralPath $staged, $backup -ErrorAction SilentlyContinue
+    }
+}
+
 function Manage-DeploymentKeys($Request) {
+    if ($Request.action -notin 'key-revoke', 'key-revoke-all') {
+        return Update-DeploymentKeys $Request
+    }
+    $lock = Enter-DeploymentKeyWriteLock
+    try { Update-DeploymentKeys $Request } finally { $lock.Dispose() }
+}
+
+function Update-DeploymentKeys($Request) {
     if ($Request.account -ne $account) { throw 'The remote account changed. Refresh and try again.' }
     $file = Join-Path $sshData 'wbsm-deploy_authorized_keys'
     $lines = @(if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::ReadAllLines($file) })
@@ -466,7 +496,7 @@ function Manage-DeploymentKeys($Request) {
         $remaining = @(for ($i = 0; $i -lt $lines.Count; $i++) {
             if ($i -notin $indices) { $lines[$i] }
         })
-        [IO.File]::WriteAllLines($file, [string[]]$remaining)
+        Write-DeploymentKeyLines $file ([string[]]$remaining)
         $rows = @(Get-DeploymentKeyRows $remaining)
     }
     @{
@@ -487,6 +517,11 @@ function Import-DeploymentKey([string]$PublicKey, $Sid, [string]$Keygen) {
     } finally {
         Remove-Item -LiteralPath $temporaryKey -ErrorAction SilentlyContinue
     }
+    $lock = Enter-DeploymentKeyWriteLock
+    try { Add-DeploymentKey $PublicKey $Sid $fingerprint } finally { $lock.Dispose() }
+}
+
+function Add-DeploymentKey([string]$PublicKey, $Sid, [string]$Fingerprint) {
     $file = Join-Path $sshData 'wbsm-deploy_authorized_keys'
     if (-not (Test-Path -LiteralPath $file)) {
         New-Item -Path $file -ItemType File | Out-Null
@@ -500,8 +535,14 @@ function Import-DeploymentKey([string]$PublicKey, $Sid, [string]$Keygen) {
             throw
         }
     }
-    if ($PublicKey -notin (Get-Content -LiteralPath $file)) {
-        [IO.File]::AppendAllText($file, [Environment]::NewLine + $PublicKey + [Environment]::NewLine)
+    if ($fingerprint -cnotmatch '(SHA256:[A-Za-z0-9+/]+)') {
+        throw 'Could not determine the SSH public key fingerprint.'
+    }
+    $keyFingerprint = $Matches[1]
+    $lines = [IO.File]::ReadAllLines($file)
+    $rows = @(Get-DeploymentKeyRows $lines)
+    if ($keyFingerprint -cnotin $rows.fingerprint) {
+        Write-DeploymentKeyLines $file ($lines + $PublicKey)
     }
     return $fingerprint
 }
@@ -567,6 +608,27 @@ try {
     if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
     if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
+    }
+    if ($request.action -eq 'key') {
+        $stored = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
+        $saved = Read-WbsmJson $stored 'ConnectionInfo'
+        if (-not $saved.enabled -or $saved.account -ne $account -or
+            ($request.account -and $request.account -ne $account)) {
+            throw 'The remote account changed. Refresh and try again.'
+        }
+        $service = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+        if (-not $service -or $service.PathName -notmatch '^\s*"?(.+?sshd\.exe)"?\s*$') {
+            throw 'Cannot identify the configured OpenSSH service.'
+        }
+        $sshd = [Environment]::ExpandEnvironmentVariables($Matches[1])
+        $keygen = Join-Path (Split-Path $sshd) 'ssh-keygen.exe'
+        $result = @{}
+        foreach ($property in $saved.PSObject.Properties) {
+            if ($property.Name -ne 'password') { $result[$property.Name] = $property.Value }
+        }
+        $result.importedKeyFingerprint = Import-DeploymentKey $request.publicKey ([string]$user.SID) $keygen
+        Write-Result $result
+        exit 0
     }
     if ($request.action -eq 'key-list-for-copy') {
         $listed = Manage-DeploymentKeys $request
@@ -819,13 +881,11 @@ $endMarker
             Set-Service sshd -StartupType Manual
         }
         Set-AccountDisabled $entry $false
-        $importedKey = if ($request.action -eq 'key') { Import-DeploymentKey $request.publicKey $sid $keygen }
         $connectionInfo = @{ enabled = $true; host = $env:COMPUTERNAME; addresses = $addresses; account = $account;
             ports = $ports; hostKeyFingerprints = $fingerprints; verification = $verification;
             directories = @($grants.directories | Where-Object { $_ }) + @(Get-DirectoryGrants $sid | Select-Object path, permission); services = @($grants.services | Where-Object { $_ }) }
         Save-ConnectionInfo $connectionInfo
         $connectionInfo.password = $newPassword
-        $connectionInfo.importedKeyFingerprint = $importedKey
         Write-Result $connectionInfo
     } catch {
         try {

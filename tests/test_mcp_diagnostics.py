@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -85,6 +86,30 @@ class MCPDiagnosticsTests(unittest.TestCase):
         items = [{'id': 1, 'name': 'same?'}, {'id': 2, 'name': 'same*'}]
         with self.assertRaises(ValueError):
             main.read_task_diagnostics(items, '1')
+
+    def test_ssh_enrollment_requires_both_credentials_and_rejects_extra_arguments(self):
+        enrollment_key = "separate-ssh-enrollment-test-key"
+        body = {"account": "wbsm-test", "publicKey": "ssh-ed25519 AAAA demo"}
+        result = {"account": "wbsm-test", "importedKeyFingerprint": "SHA256:example"}
+        with patch.multiple(api, API_KEY="non-default-api-secret", SSH_ENROLLMENT_KEY=enrollment_key,
+                            DISABLE_AUTH=False), patch.object(api, "run_cli", return_value=(json.dumps(result), "", 0)) as cli:
+            app = api.create_app()
+            endpoint = next(route.endpoint for route in app.routes if route.path == "/remote-access/ssh-keys")
+            for api_key, enroll_key in (("wrong", enrollment_key), ("non-default-api-secret", None)):
+                with self.assertRaises(api.HTTPException) as error:
+                    endpoint(body, api_key, enroll_key)
+                self.assertEqual(error.exception.status_code, 401)
+            self.assertEqual(api.enroll_ssh_key({**body, "action": "disable"}, enrollment_key)["status"], 400)
+            cli.assert_not_called()
+            self.assertEqual(endpoint(body, "non-default-api-secret", enrollment_key), result)
+            command, encoded = cli.call_args.args
+            self.assertEqual(command, "--import-ssh-public-key")
+            self.assertEqual(json.loads(base64.b64decode(encoded)), body)
+            text, failed = api.execute_mcp_tool("import_ssh_public_key", body, enrollment_key)
+            self.assertFalse(failed)
+            self.assertEqual(json.loads(text), result)
+            with patch.object(api, "DISABLE_AUTH", True):
+                self.assertEqual(api.enroll_ssh_key(body, enrollment_key)["status"], 403)
 
 if __name__ == '__main__':
     unittest.main()

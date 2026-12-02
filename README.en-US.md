@@ -111,6 +111,14 @@ The updater uses the SHA-256 digest from the official GitHub release API when av
 
 Under **Remote Access → Manage Keys**, view key comments and fingerprints, import a public key, or revoke a selected key for future logins. Existing sessions continue.
 
+### Browser automation
+
+In **Remote Access**, select **Enable Browser Automation** or **Install from ZIP**. WBSM tries machine-wide Edge and Chrome first, then downloads the matching browser if needed. Packages are checked against pinned SHA-256 digests. The Windows remote account must open a blank page in headless mode before activation. Local verification uses that account's Windows password and produces no screenshot.
+
+Once ready, **Copy AI Connection** includes a PowerShell screenshot example. Download the resulting PNG over SFTP from `WBSM-Screenshots` in the remote account's home folder. Named profiles are stored in `WBSM-Browser-Profiles`. Uninstalling the runtime preserves both folders. **Stop New Captures** pauses the built-in screenshot command and lets running captures finish.
+
+AI clients on the same Windows host can use **Install Local Windows-MCP** and **Copy Configuration** for native apps and system dialogs. The optional integration uses stdio and requires an accessible interactive desktop session.
+
 Directory Access can supplement an existing compatible Windows permission rule. Revoking restores the original rights when the rule still matches the one applied by WBSM.
 
 Directory grants remain readable from older records. A JSON parsing error now identifies the affected record or request.
