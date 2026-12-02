@@ -137,6 +137,8 @@ For production work, use **Remote Access → Copy Production Approval**, next to
 
 If SSH reports `Server accepts key` but the client cannot sign, unlock the private key locally or load it into an SSH agent the client can use. If the new environment cannot use an authorized key, import its `.pub` once. Verify the replacement before revoking a retired key.
 
+In **Directory Access → Add Grant**, add multiple folders or drive roots to the list, select one permission level, and apply the batch once. Results are reported for each path.
+
 ![Windows Remote Access window showing OpenSSH running and the Copy AI Connection button, with an example address.](docs/screenshots/remote-access-windows.png)
 
 - **Deploy an app.** Update a Python script or EXE on your development machine, upload it with SFTP, then start it over SSH and check its health endpoint.

@@ -564,8 +564,8 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
-    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
-    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
+    if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
+    if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'
     }
     if ($request.action -eq 'key-list-for-copy') {
@@ -601,6 +601,29 @@ try {
         $info = @{}
         foreach ($property in (Read-WbsmJson $json 'ConnectionInfo').PSObject.Properties) { $info[$property.Name] = $property.Value }
         if ($failures.Count) { $info.error = 'Some directory grants could not be revoked: ' + ($failures -join '; ') }
+        Write-Result $info
+        exit 0
+    }
+    if ($request.action -eq 'grant-directories') {
+        if ($request.account -ne $account) { throw 'The remote account changed. Refresh and try again.' }
+        $paths = @($request.paths)
+        if ($paths.Count -lt 1 -or $paths.Count -gt 100) { throw 'Select between 1 and 100 directories.' }
+        $outcomes = @()
+        foreach ($path in $paths) {
+            try {
+                $result = Set-DeploymentDirectoryGrant @{
+                    action = 'grant-directory'; path = $path; account = $account; permission = $request.permission
+                } $user
+                $status = if ($result.directoryGrantConflict) { 'existing_rule' } else { 'granted' }
+                $outcomes += @{ path = $path; status = $status }
+            } catch {
+                $outcomes += @{ path = $path; status = 'failed'; error = $_.Exception.Message }
+            }
+        }
+        $json = (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo
+        $info = @{}
+        foreach ($property in (Read-WbsmJson $json 'ConnectionInfo').PSObject.Properties) { $info[$property.Name] = $property.Value }
+        $info.grantResults = $outcomes
         Write-Result $info
         exit 0
     }

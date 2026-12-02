@@ -346,6 +346,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 messagebox.showerror(dialog.title(), result["error"], parent=dialog)
         elif action != "status":
             password = result.pop("password", None)
+            grant_results = result.pop("grantResults", [])
             if result.get("enabled") is True:
                 connection.clear()
                 connection.update(result)
@@ -367,6 +368,17 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 details = connection_summary(result)
             else:
                 details = json.dumps(result, ensure_ascii=False, indent=2)
+            if grant_results:
+                labels = {
+                    "granted": "已授权 / Granted",
+                    "existing_rule": "已有规则 / Existing rule",
+                    "failed": "失败 / Failed",
+                }
+                details += "\n\n批量授权结果 / Directory grant results"
+                for entry in grant_results:
+                    details += f"\n{entry['path']} · {labels[entry['status']]}"
+                    if entry.get("error"):
+                        details += f" · {entry['error']}"
             if action == "key" and result.get("importedKeyFingerprint"):
                 details += f"\n\n已导入公钥 / Imported key: {result['importedKeyFingerprint']}"
             if password:
@@ -375,7 +387,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         ports = connection.get("ports") or []
         port_status.set("SSH/SFTP: " + (", ".join(map(str, ports)) if ports else "22 (default)" if status == "Missing" else "—"))
         change_port.state(["!disabled"] if status == "Running" and len(ports) == 1 else ["disabled"])
-        if action in ("port", "grant-directory", "revoke-directory", "revoke-all-directories") and result.get("error"):
+        if action in ("port", "grant-directory", "grant-directories", "revoke-directory", "revoke-all-directories") and result.get("error"):
             messagebox.showerror(dialog.title(), result["error"], parent=dialog)
         copy_button.state(["!disabled"] if connection else ["disabled"])
         copy_ssh.state(["!disabled"] if connection else ["disabled"])
@@ -540,21 +552,62 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         table.bind("<<TreeviewSelect>>", update_directory_actions)
 
     def choose_directory_grant():
-        path = filedialog.askdirectory(parent=dialog, mustexist=True, title="选择文件夹或磁盘 / Choose a folder or drive")
-        if not path:
-            return
-        choice = messagebox.askyesnocancel(
-            "授权目录 / Grant Directory Access",
-            f"{connection['account']} → {path}\n\n"
-            "是：可修改（含删除）。否：只读。取消：不授予权限。\n"
-            "Yes: Modify (including delete). No: Read only. Cancel: Leave permissions unchanged.\n\n"
-            "权限可由子项继承。选择磁盘根目录时，影响范围为整个盘。\n"
-            "Child items can inherit these permissions. A drive root affects the entire drive.",
-            parent=dialog, default=messagebox.CANCEL,
-        )
-        if choice is not None:
-            start("grant-directory", path=path, account=connection["account"],
-                  permission="modify" if choice else "read")
+        editor = tk.Toplevel(dialog)
+        editor.title("新增授权 / Add Directory Grants")
+        editor.transient(dialog)
+        editor.grab_set()
+        account = connection["account"]
+        ttk.Label(editor, text=f"账号 / Account: {account}").pack(anchor="w", padx=8, pady=6)
+        paths = tk.Listbox(editor, width=75, height=8, selectmode=tk.EXTENDED)
+        paths.pack(fill="both", expand=True, padx=8)
+        permission = tk.StringVar(master=editor, value="read")
+        choices = ttk.Frame(editor)
+        choices.pack(fill="x", padx=8, pady=6)
+        ttk.Radiobutton(choices, text="只读 / Read only", value="read", variable=permission).pack(side="left")
+        ttk.Radiobutton(choices, text="可修改（含删除） / Modify", value="modify", variable=permission).pack(side="left", padx=6)
+
+        def add_path():
+            path = filedialog.askdirectory(parent=editor, mustexist=True, title="选择文件夹或磁盘 / Choose a folder or drive")
+            if path:
+                path = os.path.normpath(path)
+                existing = {os.path.normcase(value) for value in paths.get(0, "end")}
+                if os.path.normcase(path) not in existing:
+                    paths.insert("end", path)
+                    apply_button.state(["!disabled"])
+
+        def remove_paths():
+            for index in reversed(paths.curselection()):
+                paths.delete(index)
+            if not paths.size():
+                apply_button.state(["disabled"])
+
+        def apply_grants():
+            selected = list(paths.get(0, "end"))
+            if not selected:
+                return
+            if len(selected) > 100:
+                messagebox.showerror(editor.title(), "每批最多 100 项 / Up to 100 paths per batch", parent=editor)
+                return
+            mode = permission.get()
+            permission_text = "可修改（含删除） / Modify (including delete)" if mode == "modify" else "只读 / Read only"
+            if not messagebox.askokcancel(
+                editor.title(),
+                f"{account} · {len(selected)} · {permission_text}\n\n"
+                "权限可由子项继承，盘根授权影响整个盘。\n"
+                "Child items can inherit permissions. A drive root affects the entire drive.",
+                parent=editor, default=messagebox.CANCEL,
+            ):
+                return
+            editor.destroy()
+            start("grant-directories", paths=selected, account=account, permission=mode)
+
+        actions = ttk.Frame(editor)
+        actions.pack(fill="x", padx=8, pady=(0, 8))
+        ttk.Button(actions, text="添加目录 / Add Folder", command=add_path).pack(side="left")
+        ttk.Button(actions, text="移出选中 / Remove Selected", command=remove_paths).pack(side="left", padx=6)
+        apply_button = ttk.Button(actions, text="应用授权 / Apply Grants", command=apply_grants)
+        apply_button.pack(side="left")
+        apply_button.state(["disabled"])
 
     def edit_port():
         ports = connection.get("ports") or []
