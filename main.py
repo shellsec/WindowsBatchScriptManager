@@ -883,6 +883,9 @@ LANGUAGES = {
         "group_local_api": "本机API",
         "status_api_call_hint": "API: %s  一键加载可写入HTTP调用任务",
         "msg_api_calls_loaded": "已添加 %d 条，更新 %d 条。\n\nid=1 只是示例，请按实际任务 ID 修改 URL。",
+        "api_task_health": "API 健康检查",
+        "api_task_reboot": "重启本机 Windows",
+        "api_task_shutdown": "关闭本机 Windows",
         "api_task_list": "列表",
         "api_task_status": "状态(id=1)",
         "api_task_start": "启动(id=1)",
@@ -1442,6 +1445,9 @@ LANGUAGES = {
         "group_local_api": "Local API",
         "status_api_call_hint": "API: %s  Use Load API Calls to add HTTP tasks",
         "msg_api_calls_loaded": "Added %d, updated %d.\n\nid=1 is only an example; change the URL to a real task ID.",
+        "api_task_health": "API Health Check",
+        "api_task_reboot": "Restart Local Windows",
+        "api_task_shutdown": "Shut Down Local Windows",
         "api_task_list": "List",
         "api_task_status": "Status (id=1)",
         "api_task_start": "Start (id=1)",
@@ -2697,6 +2703,7 @@ _API_POST_PATH_NAMES = frozenset({"start", "stop", "restart", "start-all", "stop
 _API_PATH_MARKERS = ("/list", "/start", "/stop", "/restart", "/status", "/start-all", "/stop-all")
 LOCAL_API_GROUP_NAMES = ("本机API", "Local API")
 API_CALL_TASK_PRESETS = (
+    ("api_task_health", "GET", "/health"),
     ("api_task_list", "GET", "/list"),
     ("api_task_status", "GET", "/status?id=1"),
     ("api_task_start", "POST", "/start?id=1"),
@@ -2704,6 +2711,8 @@ API_CALL_TASK_PRESETS = (
     ("api_task_restart", "POST", "/restart?id=1"),
     ("api_task_start_all", "POST", "/start-all"),
     ("api_task_stop_all", "POST", "/stop-all"),
+    ("api_task_reboot", "POST", "/reboot"),
+    ("api_task_shutdown", "POST", "/shutdown"),
 )
 
 
@@ -8082,18 +8091,29 @@ class BatchManagerApp(TaskFeatureMixin):
             url = base + path
             method = normalize_http_method(method)
             name = self._lang.get(name_key, path)
-            existing = self._find_existing_api_http_task(method, url, group_names)
+            power_action = path[1:] if path in ("/reboot", "/shutdown") else ""
+            task_group = self._task_text("系统操作", "System Actions") if power_action else group
+            search_groups = (*group_names, "系统操作", "System Actions") if power_action else group_names
+            existing = self._find_existing_api_http_task(method, url, search_groups)
             if existing:
                 existing["path"] = url
                 existing["http_method"] = method
                 existing["http_headers"] = headers
                 existing["script_type"] = "http_get"
                 existing["auto_restart"] = False
-                existing["group"] = group
+                existing["group"] = task_group
+                if power_action:
+                    existing["system_api_action"] = power_action
+                    existing["schedule_enabled"] = False
+                    existing["launch_on_app_start"] = False
+                    existing["restart_on_app_start"] = False
                 updated += 1
             else:
                 nid = next_item_id(self.items)
-                self.items.append(self._make_local_api_http_item(nid, name, url, method, headers, group))
+                item = self._make_local_api_http_item(nid, name, url, method, headers, task_group)
+                if power_action:
+                    item["system_api_action"] = power_action
+                self.items.append(item)
                 self._next_id = max(getattr(self, "_next_id", 1), nid + 1)
                 added += 1
         self._save_config()
@@ -9479,7 +9499,7 @@ class BatchManagerApp(TaskFeatureMixin):
             self.status_var.set(self._lang["status_power_action_failed"] % action_text)
         return ok
 
-    def _launch_single_script(self, it: dict, trigger: str = "manual") -> Optional[subprocess.Popen]:
+    def _launch_single_script(self, it: dict, trigger: str = "manual", *, confirmed_system_api=False) -> Optional[subprocess.Popen]:
         """启动单个脚本（内部方法），处理类型推断、日志、参数、依赖链。trigger: 'manual' 或 'schedule'。"""
         if is_system_power_task(it):
             schedule_action = it.get("schedule_action", "start")
@@ -9487,6 +9507,8 @@ class BatchManagerApp(TaskFeatureMixin):
                 return None
             if self._run_system_power_task(it, trigger=trigger):
                 return None
+            return None
+        if it.get("system_api_action") and not confirmed_system_api:
             return None
         logpath = self._make_log_path(it)
         stype = it.get("script_type") or (get_script_type(it.get("path", "")) if it.get("path") else "batch")
@@ -9542,12 +9564,37 @@ class BatchManagerApp(TaskFeatureMixin):
         for row in rows:
             item = self._item_at(row)
             if item:
+                if item.get("system_api_action"):
+                    if len(rows) == 1 and not confirmed:
+                        self._confirm_system_api_task(item)
+                    continue
                 process = self._start_single_script(item)
                 if process:
                     self.status_var.set(self._lang["msg_started"] % (item.get('name'), process.pid))
                 elif item.get('_queued'):
                     self.status_var.set(self._task_text("已加入队列", "Queued") + ": " + item.get("name", ""))
         self._sync_tree()
+
+    def _confirm_system_api_task(self, item):
+        action = item["system_api_action"]
+        url = (item.get("path") or "").strip()
+        base = (resolve_api_call_config(self._current_lan_ip()).get("base_url") or "").rstrip("/")
+        if action not in ("reboot", "shutdown") or not base or url != f"{base}/{action}" or item.get("http_method") != "POST":
+            messagebox.showerror(
+                self._lang["msg_error"],
+                self._task_text("请重新加载本机 API 调用以更新此条目。", "Reload the local API calls to refresh this entry."),
+                parent=self.root,
+            )
+            return
+        title = self._lang["btn_reboot"] if action == "reboot" else self._lang["btn_shutdown"]
+        details = self._task_text("将停止托管任务，再执行系统操作。", "Managed tasks will stop before the system action.")
+        if action == "shutdown":
+            details += "\n" + self._task_text("关机后需要通过其他方式开机。", "Power the machine back on separately.")
+        if messagebox.askyesno(
+            title, f"{socket.gethostname()}\nPOST {url}\n\n{details}",
+            parent=self.root, default=messagebox.NO,
+        ):
+            self._launch_single_script(item, confirmed_system_api=True)
 
     def _on_diagnose_item(self, it: dict):
         text = diagnose_start_item(it)
@@ -11704,6 +11751,9 @@ def cli_main(argv=None) -> int:
         if not it:
             print("Not found:", args.start, file=sys.stderr)
             return 1
+        if it.get("system_api_action"):
+            print("Run this system action individually from the desktop app.", file=sys.stderr)
+            return 1
         abs_path = resolve_script_file_path(it)
         if run_map.get(os.path.normcase(abs_path)):
             if args.json:
@@ -11745,6 +11795,9 @@ def cli_main(argv=None) -> int:
         if not it:
             print("Not found:", args.restart, file=sys.stderr)
             return 1
+        if it.get("system_api_action"):
+            print("Run this system action individually from the desktop app.", file=sys.stderr)
+            return 1
         abs_path = resolve_script_file_path(it)
         pid = run_map.get(os.path.normcase(abs_path))
         if pid:
@@ -11764,6 +11817,8 @@ def cli_main(argv=None) -> int:
     if args.start_all:
         started = []
         for it in items:
+            if it.get("system_api_action"):
+                continue
             abs_path = resolve_script_file_path(it)
             if run_map.get(os.path.normcase(abs_path)):
                 continue
@@ -11811,6 +11866,8 @@ def cli_main(argv=None) -> int:
         run_map = _running_map()
         started = []
         for it in items:
+            if it.get("system_api_action"):
+                continue
             abs_path = resolve_script_file_path(it)
             if is_service_whitelisted(it.get("path", "") or abs_path):
                 continue

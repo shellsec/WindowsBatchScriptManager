@@ -289,6 +289,9 @@ class TaskFeatureMixin:
 
     def _enqueue_task(self,item,trigger,trail):
         import main as core
+        if item.get('system_api_action'):
+            self.status_var.set(self._task_text('系统操作只能单独手动运行', 'Run system actions individually from the desktop app'))
+            return False
         ident=item['id']
         if ident in self._task_active or ident in self._task_queue.pending:return True
         if item.get('pid') and core.is_process_running(item['pid']):return True
