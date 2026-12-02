@@ -157,6 +157,8 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 「端口／进程」旁的「远程体检」可查看 CPU、可用内存、磁盘空间、开机时间、RDP 和 OpenSSH 服务状态、本机 TCP 监听端口及任务进程状态。启用 API 鉴权后，可通过 `GET /host/diagnostics` 或 MCP `get_host_diagnostics` 读取同一份只读报告。客户端连通性和登录结果需从开发机验证。
 
+打开 API 页面，在「主机体检」卡片输入 API 密钥后点「刷新体检」，即可在浏览器查看并复制报告。
+
 「一键加载 API 调用示例」会添加 API 健康检查，并在「系统操作」分组添加重启和关闭本机 Windows 的条目。加载只创建模板。系统操作须单独选中，确认目标后手动运行，批量启动、定时和任务串联会跳过这两条。
 
 启动本机 API 后，可点击「打开 API 页面」。桌面端「仅重启正在运行的任务」只确认一次，失败项显示在状态栏。HTTP 对应 `POST /restart-running`，MCP 对应 `restart_running`。已有旧版 API 脚本时，请在设置中恢复内置 MCP/API 脚本，再重启 API。

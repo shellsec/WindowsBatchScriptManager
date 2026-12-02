@@ -87,7 +87,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.37"
+    __version__ = "1.3.38"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -548,11 +548,30 @@ DOCS_HTML = r"""<!DOCTYPE html>
   .example{background:#0f3460;border:1px solid var(--line);border-radius:6px;padding:12px;margin:6px 0 10px;font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap;font-size:13px;color:#a8e6cf;word-break:break-all}
   .note{color:var(--warn);margin:6px 0}
   .hint{color:var(--muted);font-size:13px}
+  .diag-key{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:12rem}
+  .diag-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+  .diag-metric{border:1px solid var(--line);border-radius:6px;padding:8px}
+  .diag-table{overflow-x:auto}
+  .btn:disabled{opacity:.55;cursor:default}
   a{color:var(--accent)}
 </style></head><body>
 <h1>Batch Script Manager · API / MCP</h1>
 <p class="sub">局域网接入说明。服务不会自动打开本页；用浏览器访问当前 IP 的 <code>/</code> 即可。IP 变了后打开新地址，本页示例会跟着变。</p>
 <p id="authNote" class="note"></p>
+
+<h2>主机体检</h2>
+<section class="card" aria-label="主机体检">
+  <p class="hint">读取目标机的资源、服务、监听端口和任务状态。开发机的实际连通性需另行验证。</p>
+  <form id="diagForm" class="row">
+    <label for="diagKey">API 密钥</label>
+    <input id="diagKey" class="diag-key" type="password" required autocomplete="off">
+    <button id="diagRefresh" class="btn" type="submit">刷新体检</button>
+    <button id="diagCopy" class="btn" type="button" disabled>复制报告</button>
+    <span id="diagCopied" class="hint" role="status"></span>
+  </form>
+  <p id="diagStatus" class="hint" role="status"></p>
+  <div id="diagReport"></div>
+</section>
 
 <h2>接入地址</h2>
 <div class="card">
@@ -667,6 +686,110 @@ function copyMcp(kind){
   copyText(mcpJson(base), "mcpCopied");
   document.getElementById("mcpPreview").textContent = mcpJson(base);
 }
+function setupDiagnostics(){
+  const form = document.getElementById("diagForm");
+  const key = document.getElementById("diagKey");
+  const refresh = document.getElementById("diagRefresh");
+  const copy = document.getElementById("diagCopy");
+  const status = document.getElementById("diagStatus");
+  const report = document.getElementById("diagReport");
+  let snapshot = null;
+  function node(tag, text, parent){
+    const element = document.createElement(tag);
+    if(text !== null) element.textContent = text;
+    parent.appendChild(element);
+    return element;
+  }
+  function table(title, headers, rows){
+    node("h3", title, report);
+    if(rows === null){
+      node("p", "未能读取", report);
+      return;
+    }
+    if(!rows.length){
+      node("p", "无记录", report);
+      return;
+    }
+    const wrap = node("div", null, report);
+    wrap.className = "diag-table";
+    const grid = node("table", null, wrap);
+    const header = node("tr", null, node("thead", null, grid));
+    headers.forEach(value => node("th", value, header));
+    const body = node("tbody", null, grid);
+    rows.forEach(values => {
+      const row = node("tr", null, body);
+      values.forEach(value => node("td", value ?? "未读取", row));
+    });
+  }
+  function gib(value){
+    return Number.isFinite(value) ? (value / 1073741824).toFixed(1) + " GiB" : null;
+  }
+  function display(data){
+    const metrics = node("div", null, report);
+    metrics.className = "diag-grid";
+    [
+      ["主机", data.host], ["采集时间", data.sampled_at], ["开机时间", data.boot_time],
+      ["CPU", Number.isFinite(data.cpu_percent) ? data.cpu_percent + "%" : null],
+      ["可用内存", gib(data.memory?.available_bytes)], ["总内存", gib(data.memory?.total_bytes)],
+      ["RDP 服务", data.TermService], ["OpenSSH 服务", data.sshd],
+    ].forEach(([label, value]) => {
+      const card = node("div", null, metrics);
+      card.className = "diag-metric";
+      node("strong", label, card);
+      node("div", value ?? "未读取", card);
+    });
+    table("磁盘", ["挂载点", "剩余空间", "总容量"], data.disks?.map(disk =>
+      [disk.mount, disk.error || gib(disk.free_bytes), gib(disk.total_bytes)]) ?? null);
+    table("关注端口", ["TCP 端口", "本机状态"], data.watched_ports?.map(port =>
+      [port.port, port.listening ? "监听中" : "未监听"]) ?? null);
+    table("本机 TCP 监听", ["端口", "绑定地址", "PID", "进程"], data.listeners?.map(listener =>
+      [listener.port, listener.address, listener.pid, listener.process]) ?? null);
+    if(data.listener_list_truncated) node("p", "监听列表已截取。", report);
+    table("WBSM 任务", ["ID", "名称", "进程状态", "PID"], data.tasks?.map(task =>
+      [task.id, task.name, task.process_detected ? "已检测到" : "未检测到", task.pid]) ?? null);
+    const errors = Object.entries(data.errors || {});
+    if(errors.length) table("采集异常", ["项目", "原因"], errors);
+  }
+  if(!CFG.authEnabled){
+    refresh.disabled = true;
+    key.disabled = true;
+    status.textContent = "请先启用 API 鉴权。";
+  }
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const credential = key.value.trim();
+    if(!CFG.authEnabled || !credential || refresh.disabled) return;
+    refresh.disabled = true;
+    copy.disabled = true;
+    snapshot = null;
+    report.replaceChildren();
+    status.textContent = "正在读取体检报告…";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch("/host/diagnostics", {
+        headers: {"X-API-Key": credential},
+        cache: "no-store",
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if(!response.ok) throw new Error(response.status === 401 ? "API 密钥无效。" : "体检请求失败（HTTP " + response.status + "）。");
+      const data = await response.json();
+      display(data);
+      snapshot = data;
+      status.textContent = "已读取目标机体检报告。";
+      copy.disabled = false;
+    } catch(error) {
+      status.textContent = error.name === "AbortError" ? "体检请求超时。" : error.message;
+    } finally {
+      clearTimeout(timer);
+      refresh.disabled = false;
+    }
+  });
+  copy.addEventListener("click", () => {
+    if(snapshot) copyText(JSON.stringify(snapshot, null, 2), "diagCopied");
+  });
+}
 function render(){
   document.getElementById("originAddr").textContent = originBase();
   document.getElementById("lanAddr").textContent = lanBase() || "（未探测到）";
@@ -683,6 +806,7 @@ function render(){
   }
 }
 render();
+setupDiagnostics();
 </script>
 </body></html>
 """
