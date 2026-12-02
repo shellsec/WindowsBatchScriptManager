@@ -62,6 +62,50 @@ def _version(value):
     return tuple(map(int, value.split(".")))
 
 
+def installed_executable():
+    import sys
+
+    bundle = Path(getattr(sys, "_MEIPASS", ""))
+    if sys.platform == "win32" and getattr(sys, "frozen", False) and bundle.name.startswith("_MEI"):
+        return Path(sys.executable).resolve()
+    return None
+
+
+def request_update(executable, current, version):
+    """Publish a complete request without overwriting another pending request."""
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or _version(version) <= _version(current):
+        raise ValueError("Expected a version newer than the installed version.")
+    request = executable.with_suffix(".update-request.json")
+    with tempfile.NamedTemporaryFile(dir=executable.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        temporary.write_text(json.dumps({
+            "current": current, "version": version, "expires": time.time() + 300,
+        }), encoding="utf-8")
+        os.link(temporary, request)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def take_update_request(executable, current):
+    request = executable.with_suffix(".update-request.json")
+    try:
+        payload = request.read_text(encoding="utf-8")
+        request.unlink()
+    except FileNotFoundError:
+        return None
+    try:
+        data = json.loads(payload)
+        version = data["version"]
+        if (data["current"] == current and data["expires"] > time.time()
+                and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+                and _version(version) > _version(current)):
+            return version
+    except (ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
 def check_release(current, *, progress=None):
     if progress:
         progress('checking', {'source': 'api.github.com'})

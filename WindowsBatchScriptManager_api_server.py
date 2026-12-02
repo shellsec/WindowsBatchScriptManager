@@ -80,6 +80,7 @@ import json
 import os
 import socket
 import subprocess
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -87,7 +88,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.38"
+    __version__ = "1.3.39"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -611,6 +612,7 @@ DOCS_HTML = r"""<!DOCTYPE html>
   <tr><th>Method</th><th>路径</th><th>说明</th></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/health</code></td><td>健康检查</td></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/host/diagnostics</code></td><td>Read-only host diagnostics (authentication required)</td></tr>
+  <tr><td><span class="method get">GET</span> <span class="method post">POST</span></td><td><code>/program/update</code></td><td>Check or request a WBSM program update</td></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/list</code></td><td>列出脚本</td></tr>
   <tr><td><span class="method get">GET</span></td><td><code>/status?id=1</code></td><td>查询状态（id 或名称）</td></tr>
   <tr><td><span class="method get">GET</span> <span class="method post">POST</span></td><td><code>/start?id=1</code></td><td>启动</td></tr>
@@ -850,6 +852,35 @@ def create_app():
         if code != 0:
             raise HTTPException(status_code=503, detail=err or "Host diagnostics failed")
         return json.loads(out)
+
+    def program_update_command(*args):
+        out, err, code = run_cli(*args, timeout=25)
+        if code != 0:
+            raise HTTPException(status_code=503, detail=err or "Program update command failed")
+        try:
+            result = json.loads(out)
+        except ValueError:
+            raise HTTPException(status_code=503, detail="The running WBSM executable does not support program updates via API.")
+        if result.get("error"):
+            raise HTTPException(status_code=result["status"], detail=result["error"])
+        return result
+
+    @app.get("/program/update")
+    def api_check_program_update(x_api_key: str = Header(None, alias="X-API-Key")):
+        if DISABLE_AUTH:
+            raise HTTPException(status_code=403, detail="Program update checks require API authentication.")
+        require_api_key(x_api_key)
+        return program_update_command("--check-program-update")
+
+    @app.post("/program/update", status_code=202)
+    def api_request_program_update(body: dict = Body(...), x_api_key: str = Header(None, alias="X-API-Key")):
+        if DISABLE_AUTH or API_KEY == "change-me-in-production":
+            raise HTTPException(status_code=403, detail="Program updates require authentication with a configured API key.")
+        require_api_key(x_api_key)
+        version = body.get("version")
+        if body.get("confirm") is not True or not isinstance(version, str) or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
+            raise HTTPException(status_code=400, detail="Provide the approved version and confirm: true.")
+        return program_update_command("--request-program-update", version)
 
     @app.get("/source")
     def api_source():

@@ -11220,12 +11220,9 @@ class BatchManagerApp(TaskFeatureMixin):
             self._show_from_tray()
 
     def _update_executable(self):
-        bundle = getattr(sys, "_MEIPASS", "")
-        if sys.platform == "win32" and getattr(sys, "frozen", False) and Path(bundle).name.startswith("_MEI"):
-            return Path(sys.executable).resolve()
-        return None
+        return program_update.installed_executable()
 
-    def _run_update_job(self, work, complete):
+    def _run_update_job(self, work, complete, *, show_error=True):
         result = queue.Queue()
         self._update_busy = True
 
@@ -11255,7 +11252,8 @@ class BatchManagerApp(TaskFeatureMixin):
                 complete(value)
             else:
                 self._show_update_progress('failed', {'error': str(value)})
-                messagebox.showerror(self._lang["menu_check_update"], str(value), parent=self.root)
+                if show_error:
+                    messagebox.showerror(self._lang["menu_check_update"], str(value), parent=self.root)
 
         threading.Thread(target=worker, daemon=True).start()
         self.root.after(150, poll)
@@ -11321,6 +11319,33 @@ class BatchManagerApp(TaskFeatureMixin):
 
         self._show_update_progress('checking', {})
         self._run_update_job(lambda progress: program_update.check_release(__version__), checked)
+
+    def _poll_api_update_request(self):
+        self.root.after(1500, self._poll_api_update_request)
+        if getattr(self, "_update_busy", False) or getattr(self, "_restart_pending", False):
+            return
+        executable = self._update_executable()
+        if executable is None:
+            return
+        try:
+            expected = program_update.take_update_request(executable, __version__)
+        except OSError as exc:
+            self._show_update_progress("failed", {"error": str(exc)})
+            return
+        if expected is None:
+            return
+
+        language = self._current_language
+
+        def stage(progress):
+            release = program_update.check_release(__version__, progress=progress)
+            if release is None or release.version != expected:
+                raise ValueError("The approved version is no longer the latest release. Check again before requesting an update.")
+            return program_update.stage_update(release, executable, language=language, progress=progress)
+
+        self._run_update_job(
+            stage, lambda staged: self._install_program_update(executable, staged), show_error=False,
+        )
 
     def _restart_waits_for_tasks(self):
         pending = getattr(self, "_task_queue", None)
@@ -11506,6 +11531,8 @@ class BatchManagerApp(TaskFeatureMixin):
             self.root.after(400, self._do_launch_on_start_items)
         self.root.after(1500, self._do_launch_api_on_start)  # 自动启动 API（若已勾选）
         self.root.after(600, self._update_api_status_label)
+        if self._update_executable() is not None:
+            self.root.after(1500, self._poll_api_update_request)
         self.root.mainloop()
 
 
@@ -11646,6 +11673,8 @@ def cli_main(argv=None) -> int:
     ap.add_argument("--restart-all", action="store_true")
     ap.add_argument("--restart-running", action="store_true")
     ap.add_argument("--host-diagnostics", action="store_true")
+    ap.add_argument("--check-program-update", action="store_true")
+    ap.add_argument("--request-program-update", metavar="VERSION")
     ap.add_argument("--shutdown", action="store_true", help="Stop all managed scripts then shut down Windows")
     ap.add_argument("--reboot", action="store_true", help="Stop all managed scripts then reboot Windows")
     ap.add_argument("--force", action="store_true", help="Force close apps when shutting down/rebooting (/f)")
@@ -11689,6 +11718,31 @@ def cli_main(argv=None) -> int:
 
     if args.config_path:
         print(CONFIG_PATH.resolve())
+        return 0
+
+    if args.check_program_update or args.request_program_update is not None:
+        executable = program_update.installed_executable()
+        try:
+            if args.check_program_update:
+                release = program_update.check_release(__version__)
+                output = {
+                    "current_version": __version__,
+                    "available_version": release.version if release else None,
+                    "release_url": f"{program_update.RELEASES}/tag/v{release.version}" if release else None,
+                    "can_request_install": executable is not None,
+                }
+            elif executable is None:
+                output = {"error": "Automatic installation requires the Windows single-file EXE.", "status": 409}
+            else:
+                program_update.request_update(executable, __version__, args.request_program_update)
+                output = {"status": "queued", "current_version": __version__, "requested_version": args.request_program_update}
+        except FileExistsError:
+            output = {"error": "An update request is already pending.", "status": 409}
+        except ValueError as exc:
+            output = {"error": str(exc), "status": 400 if args.request_program_update else 503}
+        except (OSError, KeyError) as exc:
+            output = {"error": str(exc), "status": 503}
+        print(json.dumps(output, ensure_ascii=False))
         return 0
 
     items = _items()
