@@ -1,0 +1,32 @@
+import unittest
+from unittest.mock import patch
+
+import main
+
+
+class ApiAccessScopeTests(unittest.TestCase):
+    def test_server_starts_on_loopback_until_network_scope_is_selected(self):
+        with patch.object(main, "get_api_server_script_path", return_value="api.py"), patch.object(main, "start_script") as launch:
+            main.start_api_server()
+            self.assertEqual(launch.call_args.kwargs["extra_args"], "--docs --host 127.0.0.1")
+            main.start_api_server("network")
+            self.assertEqual(launch.call_args.kwargs["extra_args"], "--docs --host 0.0.0.0")
+            main.start_api_server("unexpected value")
+            self.assertEqual(launch.call_args.kwargs["extra_args"], "--docs --host 127.0.0.1")
+
+    def test_legacy_saved_lan_address_does_not_override_local_scope(self):
+        existing = {"call": {"base_url": "http://192.0.2.10:8765"}}
+        with patch.object(main, "load_api_config", return_value=existing), patch.object(
+            main, "read_api_server_launch_settings", return_value={"port": 8765, "auth_enabled": True}
+        ):
+            self.assertEqual(main.resolve_api_call_config()["base_url"], "http://127.0.0.1:8765")
+            existing["access_scope"] = "network"
+            self.assertEqual(main.resolve_api_call_config("192.0.2.10")["base_url"], existing["call"]["base_url"])
+
+    def test_copied_mcp_url_reflects_running_process_not_pending_scope(self):
+        app = object.__new__(main.BatchManagerApp)
+        app._api_config = {"access_scope": "network"}
+        with patch.object(app, "_api_running_host", return_value="127.0.0.1"), patch.object(
+            main, "read_api_server_launch_settings", return_value={"port": 8765}
+        ):
+            self.assertEqual(app._mcp_url([123]), "http://127.0.0.1:8765/mcp")

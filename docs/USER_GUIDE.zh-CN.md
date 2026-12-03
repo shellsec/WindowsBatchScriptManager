@@ -193,7 +193,7 @@ python main.py --add --path "C:\path\to\script.py" --name "我的脚本" --scrip
    python WindowsBatchScriptManager_api_server.py --port 8765
    ```
    - **默认开启鉴权**；仅本机调试可加 `--no-auth`（勿对公网开放）
-   - 允许本机以外访问：`--host 0.0.0.0`（务必改掉默认 API Key）
+   - 默认监听 `127.0.0.1`。在 WBSM 的「访问范围」选择「允许其他机器访问」并重启 API，或手工传入 `--host 0.0.0.0`。远程访问时请使用自定义 API Key。
    - 自定义 API Key：`--api-key your-secret` 或环境变量 `API_KEY`
    - 根路径 `/` 默认是接入说明页（`--no-docs` 可改回 JSON）
 3. 请求时请求头需带：`X-API-Key: <密钥>`（默认 `change-me-in-production`，生产环境务必修改）。

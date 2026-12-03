@@ -31,7 +31,7 @@ def _browser_root():
     return Path(os.environ["LOCALAPPDATA"]) / "WindowsBatchScriptManager" / "Browser"
 
 
-def _probe_browser(runtime, executable, account, password):
+def _probe_browser(runtime, executable, account):
     probe = runtime / "browser_probe.cjs"
     if not probe.exists():
         shutil.copyfile(Path(__file__).with_name(probe.name), probe)
@@ -43,38 +43,23 @@ def _probe_browser(runtime, executable, account, password):
     )
     if grant.returncode:
         raise OSError("Could not grant the remote account read access to the browser runtime.")
-    request = {
-        "account": account,
-        "password": password,
-        "node": str(runtime / browser_runtime.NODE),
-        "arguments": subprocess.list2cmdline([str(probe), str(runtime), str(executable)]),
-    }
-    script = """
-$ErrorActionPreference = 'Stop'
-$request = [Console]::In.ReadToEnd() | ConvertFrom-Json
-$secret = ConvertTo-SecureString $request.password -AsPlainText -Force
-$credential = New-Object Management.Automation.PSCredential -ArgumentList (
-    "$env:COMPUTERNAME\\$($request.account)", $secret)
-try {
-    $process = Start-Process -FilePath $request.node -ArgumentList $request.arguments `
-        -Credential $credential -WorkingDirectory $env:SystemRoot -LoadUserProfile `
-        -WindowStyle Hidden -Wait -PassThru
-} catch {
-    [Console]::Error.WriteLine($_.Exception.Message)
-    exit 2
-}
-exit $process.ExitCode
-"""
-    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-    process = subprocess.run(
-        [str(_powershell_path()), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-        input=json.dumps(request).encode("ascii"), capture_output=True, timeout=75,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
-    if process.returncode == 2:
-        raise OSError("Could not run the browser as the remote account. Check the account password and local sign-in policy.")
-    if process.returncode:
-        raise RuntimeError("Playwright could not open a blank page as the remote account.")
+    try:
+        result = _configure({
+            "action": "browser-probe",
+            "account": account,
+            "runtime": str(runtime),
+            "node": browser_runtime.NODE.as_posix(),
+            "browser": str(executable),
+        }, elevate=not ctypes.windll.shell32.IsUserAnAdmin(), timeout=125)
+    except subprocess.TimeoutExpired as error:
+        raise OSError("浏览器验收超时，请检查 Windows 权限提示和本机 SSH 服务。 / Browser verification timed out.") from error
+    if result.get("error"):
+        raise OSError(result["error"])
+    if result.get("exitCode") == 1:
+        detail = result.get("detail", "")[:600]
+        raise RuntimeError(f"Playwright could not open a blank page as the remote account. {detail}")
+    if result.get("exitCode") != 0:
+        raise OSError(f"Browser verification returned an unexpected result: {result.get('exitCode')}.")
 
 
 def _browser_handoff(account):
@@ -93,7 +78,8 @@ def _browser_handoff(account):
         return {"status": "not-ready"}
     if (runtime / "stopped").exists():
         return {"status": "stopped", "playwrightVersion": record.get("version", browser_runtime.VERSION)}
-    command = "& " + " ".join(map(_literal, (node, probe, runtime, executable, "https://example.com")))
+    command = f"& {_literal(node)} --preserve-symlinks --preserve-symlinks-main " + " ".join(
+        map(_literal, (probe, runtime, executable, "https://example.com")))
     return {
         "status": "ready", "playwrightVersion": record.get("version", browser_runtime.VERSION),
         "browserSource": record["browserSource"],
@@ -151,7 +137,7 @@ def _bundled_installer():
     return installers[0] if len(installers) == 1 else None
 
 
-def _configure(request, *, elevate=True):
+def _configure(request, *, elevate=True, timeout=None):
     root = Path(__file__).resolve().parent
     installer = _bundled_installer()
     request["installer"] = str(installer) if installer else ""
@@ -177,7 +163,7 @@ def _configure(request, *, elevate=True):
             [str(_powershell_path()), "-NoProfile", "-NonInteractive", *invocation],
             capture_output=True,
             creationflags=subprocess.CREATE_NO_WINDOW,
-            timeout=None if elevate else 25,
+            timeout=25 if timeout is None and not elevate else timeout,
         )
         result = result_file.read_text(encoding="utf-8-sig").strip()
         if result:
@@ -441,6 +427,7 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 browser_busy = False
                 refresh_browser()
                 if result:
+                    show_result(result)
                     messagebox.showerror(dialog.title(), result, parent=dialog)
                 elif connection.get("account"):
                     show_result(connection_summary(connection))
@@ -476,12 +463,6 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 "\nEstimated payload: libraries only or full bundle, respectively."
             )
         show_result("\n".join(detection))
-        password = current_password or simpledialog.askstring(
-            dialog.title(), f"请输入 {account} 的 Windows 密码以验收浏览器。\n"
-            f"Enter the Windows password for {account} to verify the browser.", parent=dialog, show="*",
-        )
-        if not password:
-            return
         browser_busy = True
         browser_button.state(["disabled"])
         browser_zip_button.state(["disabled"])
@@ -490,9 +471,11 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         def run():
             try:
                 def verify(runtime, browser):
-                    _probe_browser(runtime, browser, account, password)
+                    _probe_browser(runtime, browser, account)
 
                 def report(phase, detail):
+                    if phase == "verify":
+                        detail = "正在按远程账号验收，若有系统权限提示请确认 / Verifying as the remote account · " + detail
                     browser_results.put((False, f"{phase}: {detail}"))
 
                 if offline:

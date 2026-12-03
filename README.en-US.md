@@ -126,7 +126,7 @@ Under **Remote Access → Manage Keys**, view key comments and fingerprints, imp
 
 ### Browser automation
 
-In **Remote Access**, select **Enable Browser Automation** or **Install from ZIP**. WBSM tries machine-wide Edge and Chrome first, then downloads the matching browser if needed. Packages are checked against pinned SHA-256 digests. The Windows remote account must open a blank page in headless mode before activation. Local verification uses that account's Windows password and produces no screenshot.
+In **Remote Access**, select **Enable Browser Automation** or **Install from ZIP**. WBSM tries machine-wide Edge and Chrome first, then downloads the matching browser if needed. Packages are checked against pinned SHA-256 digests. WBSM automatically verifies a blank-page launch under the remote account using local OpenSSH and a short-lived key. It does not ask for the account password. Windows may prompt for elevation if WBSM is running without administrator privileges.
 
 Once ready, **Copy AI Connection** includes a PowerShell screenshot example. Download the resulting PNG over SFTP from `WBSM-Screenshots` in the remote account's home folder. Named profiles are stored in `WBSM-Browser-Profiles`. Uninstalling the runtime preserves both folders. **Stop New Captures** pauses the built-in screenshot command and lets running captures finish.
 
@@ -197,7 +197,7 @@ python -m pip install fastapi "uvicorn[standard]"
 python WindowsBatchScriptManager_api_server.py --host 0.0.0.0 --port 8765 --api-key "<your-key>"
 ```
 
-Use the `X-API-Key` header for HTTP requests. The MCP endpoint is `http://<server>:8765/mcp`. For example, a desktop HTTP task can send `POST /start?id=10` to start task 10 on the server. [API and MCP reference](docs/USER_GUIDE.en-US.md#remote-api-and-mcp)
+API/MCP starts with **Access scope → Local only**, at `http://127.0.0.1:8765/mcp`. For remote access, select **Other machines**, restart the API, and copy the MCP URL. Use the `X-API-Key` header for HTTP requests. An API process left running during an upgrade needs a restart to apply the scope. [API and MCP reference](docs/USER_GUIDE.en-US.md#remote-api-and-mcp)
 
 Starting with v1.3.13, WBSM provides read-only `get_task_logs` and `get_task_result` MCP tools. Update both the API script and manager source/EXE before using them. [Task diagnostics and limitations](docs/MCP_TASK_DIAGNOSTICS.md)
 

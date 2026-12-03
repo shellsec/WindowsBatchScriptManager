@@ -521,7 +521,7 @@ function Import-DeploymentKey([string]$PublicKey, $Sid, [string]$Keygen) {
     try { Add-DeploymentKey $PublicKey $Sid $fingerprint } finally { $lock.Dispose() }
 }
 
-function Add-DeploymentKey([string]$PublicKey, $Sid, [string]$Fingerprint) {
+function Ensure-DeploymentKeyFile($Sid) {
     $file = Join-Path $sshData 'wbsm-deploy_authorized_keys'
     if (-not (Test-Path -LiteralPath $file)) {
         New-Item -Path $file -ItemType File | Out-Null
@@ -535,6 +535,11 @@ function Add-DeploymentKey([string]$PublicKey, $Sid, [string]$Fingerprint) {
             throw
         }
     }
+    return $file
+}
+
+function Add-DeploymentKey([string]$PublicKey, $Sid, [string]$Fingerprint) {
+    $file = Ensure-DeploymentKeyFile $Sid
     if ($fingerprint -cnotmatch '(SHA256:[A-Za-z0-9+/]+)') {
         throw 'Could not determine the SSH public key fingerprint.'
     }
@@ -568,6 +573,107 @@ public static class WbsmAccountRename {
     }
     $status = [WbsmAccountRename]::Rename($OldName, $NewName)
     if ($status) { throw "Windows could not rename the account (status $status)." }
+}
+
+function Invoke-WbsmBrowserProbe($Request, $User) {
+    $runtime = [IO.Path]::GetFullPath([string]$Request.runtime)
+    if ($runtime -notmatch '(?i)\\WindowsBatchScriptManager\\Browser\\runtime-[a-z0-9_]+$' -or
+        $Request.node -notmatch '^node/node-v[0-9.]+-win-x64/node\.exe$') {
+        throw 'Invalid WBSM browser runtime path.'
+    }
+    $node = Join-Path $runtime $Request.node
+    $probe = Join-Path $runtime 'browser_probe.cjs'
+    $browser = [IO.Path]::GetFullPath([string]$Request.browser)
+    foreach ($file in $node, $probe, $browser) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'The browser verification files are missing.' }
+    }
+
+    $saved = Read-WbsmJson (Get-ItemProperty -LiteralPath $registry -Name ConnectionInfo).ConnectionInfo 'ConnectionInfo'
+    if (-not $saved.enabled -or $saved.account -ne $User.Name -or $saved.ports.Count -ne 1) {
+        throw 'Refresh the WBSM remote connection before verifying the browser.'
+    }
+    $port = [int]$saved.ports[0]
+    if ($port -lt 1 -or $port -gt 65535) { throw 'The SSH port is invalid.' }
+    $service = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+    if ($service.State -ne 'Running' -or $service.PathName -notmatch '^\s*"?(.+?sshd\.exe)"?\s*$') {
+        throw 'Start the configured OpenSSH service before verifying the browser.'
+    }
+    $bin = Split-Path $Matches[1]
+    $keygen = Join-Path $bin 'ssh-keygen.exe'
+    $ssh = Join-Path $bin 'ssh.exe'
+    if (-not (Test-Path -LiteralPath $ssh -PathType Leaf)) {
+        $ssh = Join-Path $systemDirectory 'OpenSSH\ssh.exe'
+    }
+    if (-not (Test-Path -LiteralPath $ssh -PathType Leaf)) {
+        throw 'The Windows OpenSSH Client is unavailable for local browser verification.'
+    }
+    $hostKey = Join-Path $sshData 'ssh_host_ed25519_key.pub'
+    if (-not (Test-Path -LiteralPath $hostKey -PathType Leaf)) {
+        throw 'The local OpenSSH Ed25519 host key is unavailable.'
+    }
+    $hostPublic = [IO.File]::ReadAllText($hostKey).Trim()
+    if ($hostPublic -notmatch '^(ssh-ed25519 [A-Za-z0-9+/]+={0,2})(?: [^\r\n]*)?$') {
+        throw 'The local OpenSSH host key is invalid.'
+    }
+    $pinnedHost = $Matches[1]
+    $temp = Split-Path $RequestPath
+    $key = Join-Path $temp 'browser-verification-key'
+    $hosts = Join-Path $temp 'known_hosts'
+    $hostName = if ($port -eq 22) { '127.0.0.1' } else { "[127.0.0.1]:$port" }
+    [IO.File]::WriteAllText($hosts, "$hostName $pinnedHost" + [Environment]::NewLine)
+    $line = $null
+    $keyFile = $null
+    try {
+        $generated = Start-Process -FilePath $keygen -ArgumentList ('-q -t ed25519 -N "" -f "{0}"' -f $key) -WindowStyle Hidden -Wait -PassThru
+        if ($generated.ExitCode -ne 0) { throw 'Could not create a temporary browser verification key.' }
+        $publicKey = [IO.File]::ReadAllText("$key.pub").Trim()
+        if ($publicKey -notmatch '^(ssh-ed25519 [A-Za-z0-9+/]+={0,2})(?: [^\r\n]*)?$') {
+            throw 'The temporary verification key is invalid.'
+        }
+        $publicKey = $Matches[1]
+        $quoted = @($node, $probe, $runtime, $browser | ForEach-Object { "'" + $_.Replace("'", "''") + "'" })
+        $script = '& ' + $quoted[0] + ' --preserve-symlinks --preserve-symlinks-main ' +
+            (($quoted | Select-Object -Skip 1) -join ' ') + '; exit $LASTEXITCODE'
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+        $expires = [DateTime]::UtcNow.AddMinutes(3).ToString("yyyyMMddHHmmss'Z'")
+        $line = 'restrict,from="127.0.0.1",expiry-time="{0}",command="powershell.exe -NoProfile -NonInteractive -EncodedCommand {1}" {2} wbsm-browser-verification' -f $expires, $encoded, $publicKey
+        $lock = Enter-DeploymentKeyWriteLock
+        try {
+            $keyFile = Ensure-DeploymentKeyFile $User.SID
+            Write-DeploymentKeyLines $keyFile (@([IO.File]::ReadAllLines($keyFile)) + $line)
+        } finally { $lock.Dispose() }
+        $arguments = '-4 -n -T -F none -p {0} -l {1} -i "{2}" -o BatchMode=yes -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o ConnectTimeout=8 -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o "UserKnownHostsFile={3}" 127.0.0.1 wbsm-browser-verification' -f $port, $User.Name, $key, $hosts
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = $ssh
+        $start.Arguments = $arguments
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardError = $true
+        $child = [Diagnostics.Process]::Start($start)
+        try {
+            $errors = $child.StandardError.ReadToEndAsync()
+            if (-not $child.WaitForExit(65000)) {
+                $child.Kill()
+                throw 'The browser verification command timed out over local SSH.'
+            }
+            $detail = $errors.GetAwaiter().GetResult().Trim()
+            if ($child.ExitCode -notin 0, 1) {
+                throw "Local SSH browser verification failed ($($child.ExitCode)). $detail"
+            }
+            return @{ exitCode = $child.ExitCode; detail = $detail }
+        } finally {
+            $child.Dispose()
+        }
+    } finally {
+        if ($keyFile -and $line) {
+            $lock = Enter-DeploymentKeyWriteLock
+            try {
+                if (Test-Path -LiteralPath $keyFile -PathType Leaf) {
+                    Write-DeploymentKeyLines $keyFile @([IO.File]::ReadAllLines($keyFile) | Where-Object { $_ -cne $line })
+                }
+            } finally { $lock.Dispose() }
+        }
+    }
 }
 
 try {
@@ -605,6 +711,11 @@ try {
     if ($managed.Count -gt 1) { throw 'More than one managed deployment account exists.' }
     $user = $managed | Select-Object -First 1
     if ($user) { $account = $user.Name }
+    if ($request.action -eq 'browser-probe') {
+        if (-not $user -or $user.Disabled -or $request.account -ne $account) { throw 'Enable or refresh the WBSM remote account first.' }
+        Write-Result (Invoke-WbsmBrowserProbe $request $user)
+        exit 0
+    }
     if ($request.action -notin 'enable', 'password', 'rename', 'disable', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories', 'uninstall-ssh') { throw 'Unknown enrollment action.' }
     if ($request.action -in 'password', 'rename', 'key', 'key-list', 'key-list-for-copy', 'key-revoke', 'key-revoke-all', 'list-directories', 'remove-external-drive-rule', 'grant-directories', 'grant-directory', 'revoke-directory', 'revoke-all-directories' -and (-not $user -or $user.Disabled)) {
         throw 'Enable remote access first.'

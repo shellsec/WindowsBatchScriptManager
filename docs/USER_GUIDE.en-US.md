@@ -171,7 +171,7 @@ python main.py --add --path "/path/to/script.py" --name "My Script" --script-typ
    python WindowsBatchScriptManager_api_server.py --port 8765
    ```
    - **Auth is enabled by default**; use `--no-auth` only for local debugging (never on public networks)
-   - Allow access from other machines: `--host 0.0.0.0` (must change the default API key)
+   - The default is `127.0.0.1`. To allow remote access, select **Other machines** under **Access scope** and restart the API, or pass `--host 0.0.0.0` to the script. Use a custom API key for remote access.
    - Custom API key: `--api-key your-secret` or env `API_KEY`
    - `/` is the connect-docs page by default (`--no-docs` restores JSON)
 3. Requests must include header: `X-API-Key: <key>` (default `change-me-in-production`; change in production).

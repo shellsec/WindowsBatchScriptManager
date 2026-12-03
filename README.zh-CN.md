@@ -120,7 +120,7 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 ### 浏览器自动化
 
-在「远程运维」选择「启用浏览器自动化」或「离线安装」。安装优先尝试系统级 Edge 和 Chrome，必要时下载配套浏览器。下载包使用固定 SHA-256 校验，当前远程账号须能在无头模式打开空白页才会启用。安装时需要该账号的 Windows 密码进行本机验收，验收过程不生成截图。
+在「远程运维」选择「启用浏览器自动化」或「离线安装」。WBSM 优先用系统级 Edge 和 Chrome，必要时下载配套浏览器，并按固定 SHA-256 校验组件。安装后通过本机 OpenSSH 和短时验证公钥，以远程运维账号启动无头浏览器验收，无需输入该账号的密码。未以管理员运行 WBSM 时，Windows 可能弹出权限确认。验收只打开本机空白页。
 
 就绪后，「复制 AI 接入信息」会附上远程 PowerShell 截图示例。脚本返回 PNG 的路径，可用 SFTP 从账号主目录下的 `WBSM-Screenshots` 下载。命名 Profile 保存在该账号的 `WBSM-Browser-Profiles` 中。卸载浏览器环境时保留这两个目录。「停止新截图」会暂停内置截图命令，已运行的任务可继续完成。
 
@@ -197,7 +197,7 @@ python -m pip install fastapi "uvicorn[standard]"
 python WindowsBatchScriptManager_api_server.py --host 0.0.0.0 --port 8765 --api-key "<你的密钥>"
 ```
 
-HTTP 请求带上 `X-API-Key`。MCP 地址为 `http://<服务器地址>:8765/mcp`。例如，桌面端的 HTTP 任务可发送 `POST /start?id=10` 启动服务器上的任务 10。[API 与 MCP 参考](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
+API/MCP 的「访问范围」默认是「仅本机」，地址为 `http://127.0.0.1:8765/mcp`。需要远程接入时，切换到「允许其他机器访问」并重启 API，再复制 MCP 地址。HTTP 请求使用 `X-API-Key`。如已有 API 进程在运行，升级后也需重启 API 才会应用访问范围。[API 与 MCP 参考](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
 
 v1.3.13 新增只读 MCP 工具 `get_task_logs`（日志查询）和 `get_task_result`（执行记录查询），使用前需同时更新 API 脚本和主程序源码/EXE。[查询方式与限制](docs/MCP_TASK_DIAGNOSTICS.md)
 

@@ -2690,13 +2690,17 @@ def probe_api_python(executable: str) -> dict:
     return json.loads(result.stdout)
 
 
-def start_api_server() -> Optional[subprocess.Popen]:
+API_BIND_HOSTS = {"local": "127.0.0.1", "network": "0.0.0.0"}
+
+
+def start_api_server(access_scope="local") -> Optional[subprocess.Popen]:
     """启动 API 服务（默认 py 脚本，独立进程）。"""
     path = get_api_server_script_path()
     if not path:
         return None
     work_dir = str(Path(path).parent)
-    return start_script(path, work_dir, "python", detach_on_windows=True, extra_args="--docs")
+    host = API_BIND_HOSTS.get(access_scope, API_BIND_HOSTS["local"])
+    return start_script(path, work_dir, "python", detach_on_windows=True, extra_args=f"--docs --host {host}")
 
 
 _API_DEFAULT_PORT = 8765
@@ -2720,7 +2724,7 @@ API_CALL_TASK_PRESETS = (
 
 
 def read_api_server_launch_settings(script_path: Optional[str] = None) -> dict:
-    """从 API 脚本常量 / 环境变量读取 Key、鉴权、默认端口（与 GUI 启动方式一致：仅 --docs）。"""
+    """从 API 脚本常量和环境变量读取 Key、鉴权与默认端口。"""
     port = _API_DEFAULT_PORT
     file_default_key = "change-me-in-production"
     disable_auth = False
@@ -2789,8 +2793,10 @@ def build_api_call_config(lan_ip: Optional[str] = None) -> dict:
 
 def resolve_api_call_config(lan_ip: Optional[str] = None) -> dict:
     """优先用已持久化的 call（含启动时记录的局域网 IP），Key/端口仍以服务端脚本为准。"""
-    built = build_api_call_config(lan_ip)
     saved = load_api_config()
+    if not isinstance(saved, dict) or saved.get("access_scope") != "network":
+        return build_api_call_config("127.0.0.1")
+    built = build_api_call_config(lan_ip)
     call = saved.get("call") if isinstance(saved, dict) else None
     if not isinstance(call, dict):
         return built
@@ -5669,7 +5675,7 @@ class BatchManagerApp(TaskFeatureMixin):
         # 执行历史记录：item_id -> [{"start_time": float, "stop_time": float, "duration": float, "exit_code": int|None, "status": "stopped"|"crashed"}, ...]
         self._execution_history: dict[int, list] = {}
         self._api_server_popen = None  # 本工具启动的 API 进程（独立管理，不在任务列表）
-        self._api_config = {"launch_on_app_start": False, "call": {}}
+        self._api_config = {"launch_on_app_start": False, "access_scope": "local", "call": {}}
         self._api_status_cached_pids: list = []
         self._api_status_last_scan: float = 0.0
         self._load_api_config()
@@ -6164,6 +6170,12 @@ class BatchManagerApp(TaskFeatureMixin):
             command=self._copy_mcp_url, state=tk.DISABLED,
         )
         self.btn_copy_mcp_url.pack(side=tk.LEFT, padx=2)
+        self.label_api_scope = ttk.Label(row_api)
+        self.label_api_scope.pack(side=tk.LEFT, padx=(6, 2))
+        self.api_scope_picker = ttk.Combobox(row_api, state="readonly", width=13)
+        self.api_scope_picker.bind("<<ComboboxSelected>>", self._on_api_scope_changed)
+        self.api_scope_picker.pack(side=tk.LEFT, padx=2)
+        self._refresh_api_scope_picker()
         self.btn_load_api_calls = ttk.Button(row_api, text=self._lang["btn_load_api_calls"], command=self._on_load_api_call_tasks)
         self.btn_load_api_calls.pack(side=tk.LEFT, padx=2)
         self.btn_check_api_env = ttk.Button(
@@ -6540,6 +6552,8 @@ class BatchManagerApp(TaskFeatureMixin):
                 self._api_config["launch_on_app_start"] = bool(saved["launch_on_app_start"])
             if isinstance(saved.get("call"), dict):
                 self._api_config["call"] = saved["call"]
+            scope = saved.get("access_scope")
+            self._api_config["access_scope"] = "network" if scope == "network" else "local"
 
     def _save_api_config(self) -> bool:
         return save_api_config(self._api_config)
@@ -6547,6 +6561,44 @@ class BatchManagerApp(TaskFeatureMixin):
     def _on_api_config_changed(self):
         self._api_config["launch_on_app_start"] = bool(self.var_api_launch_on_start.get())
         self._save_api_config()
+
+    def _refresh_api_scope_picker(self):
+        self.label_api_scope.config(text=self._task_text("访问范围", "Access scope"))
+        self.api_scope_picker.config(values=(
+            self._task_text("仅本机", "Local only"), self._task_text("允许其他机器访问", "Other machines"),
+        ))
+        self.api_scope_picker.current(int(self._api_config.get("access_scope") == "network"))
+
+    def _on_api_scope_changed(self, _event=None):
+        previous = self._api_config.get("access_scope", "local")
+        scope = "network" if self.api_scope_picker.current() == 1 else "local"
+        if scope == previous:
+            return
+        self._api_config["access_scope"] = scope
+        if not self._save_api_config():
+            self._api_config["access_scope"] = previous
+            self._refresh_api_scope_picker()
+            messagebox.showerror(self._lang["msg_error"], self._task_text("无法保存 API 访问范围。", "Could not save API access scope."), parent=self.root)
+            return
+        if self._get_api_server_pids_for_ui(force_scan=True):
+            self.status_var.set(self._task_text("请重启 API 应用新的访问范围。", "Restart the API to apply the new access scope."))
+        self._update_api_status_label()
+
+    def _api_running_host(self, pids):
+        """Only advertise remote access when an owned API process explicitly requested it."""
+        if not HAS_PSUTIL:
+            return None
+        for pid in pids:
+            try:
+                args = psutil.Process(pid).cmdline()
+            except psutil.Error:
+                continue
+            for index, arg in enumerate(args):
+                if arg == "--host" and index + 1 < len(args):
+                    return args[index + 1]
+                if arg.startswith("--host="):
+                    return arg.partition("=")[2]
+        return None
 
     def _current_lan_ip(self) -> str:
         try:
@@ -6559,18 +6611,22 @@ class BatchManagerApp(TaskFeatureMixin):
         return got if _looks_like_ipv4(got) else "127.0.0.1"
 
     def _persist_api_call_config(self) -> dict:
-        cfg = build_api_call_config(self._current_lan_ip())
+        cfg = build_api_call_config("127.0.0.1")
         self._api_config["call"] = cfg
         self._save_api_config()
         return cfg
 
     def _set_api_call_status_hint(self, call: Optional[dict] = None):
-        cfg = call or self._api_config.get("call") or build_api_call_config(self._current_lan_ip())
+        cfg = call or resolve_api_call_config()
         docs = cfg.get("docs_url") or ((cfg.get("base_url") or "") + "/")
         self.status_var.set(self._lang["status_api_call_hint"] % docs)
 
-    def _mcp_url(self):
-        return build_api_call_config(self._current_lan_ip())["base_url"] + "/mcp"
+    def _mcp_url(self, pids=None):
+        if pids is None:
+            pids = self._get_api_server_pids_for_ui(force_scan=True)
+        host = self._api_running_host(pids)
+        address = self._current_lan_ip() if host == "0.0.0.0" else "127.0.0.1"
+        return build_api_call_config(address)["base_url"] + "/mcp"
 
     def _open_api_page(self):
         if not self._get_api_server_pids_for_ui(force_scan=True):
@@ -6698,6 +6754,8 @@ class BatchManagerApp(TaskFeatureMixin):
             self.btn_start_api.config(text=self._lang["btn_start_api"])
         if getattr(self, "btn_copy_mcp_url", None):
             self.btn_copy_mcp_url.config(text=self._task_text("复制 MCP 地址", "Copy MCP URL"))
+        if getattr(self, "api_scope_picker", None):
+            self._refresh_api_scope_picker()
         if getattr(self, "btn_stop_api", None):
             self.btn_stop_api.config(text=self._lang["btn_stop_api"])
         if getattr(self, "btn_restart_api", None):
@@ -7872,8 +7930,11 @@ class BatchManagerApp(TaskFeatureMixin):
             self.btn_copy_mcp_url.config(state=tk.NORMAL if pids else tk.DISABLED)
         if pids:
             pid_s = str(pids[0]) if len(pids) == 1 else ",".join(str(x) for x in pids)
+            configured = API_BIND_HOSTS[self._api_config.get("access_scope", "local")]
+            active = self._api_running_host(pids)
+            pending = "" if active == configured else self._task_text(" · 重启后应用访问范围", " · Restart to apply scope")
             self.label_api_status.config(
-                text=f'{self._lang["status_api_running"] % pid_s} · {self._mcp_url()}', foreground="green",
+                text=f'{self._lang["status_api_running"] % pid_s} · {self._mcp_url(pids)}{pending}', foreground="green",
             )
         else:
             self.label_api_status.config(text=self._lang["status_api_stopped"], foreground="gray")
@@ -7899,8 +7960,10 @@ class BatchManagerApp(TaskFeatureMixin):
             self.status_var.set(self._lang["status_api_missing"])
             return
 
+        scope = self._api_config.get("access_scope", "local")
+
         def run_in_thread():
-            p = start_api_server()
+            p = start_api_server(scope)
             if p and p.pid:
                 self.root.after(0, lambda: self._apply_api_start_result(p))
 
@@ -7992,7 +8055,7 @@ class BatchManagerApp(TaskFeatureMixin):
             self._set_api_call_status_hint(call)
             self._update_api_status_label(force_scan=True)
             return
-        p = start_api_server()
+        p = start_api_server(self._api_config.get("access_scope", "local"))
         if not p or not p.pid:
             messagebox.showerror(self._lang["msg_error"], self._lang["msg_api_start_failed"])
             self._update_api_status_label(force_scan=True)
@@ -8029,7 +8092,7 @@ class BatchManagerApp(TaskFeatureMixin):
         stop_api_server_processes(self._api_server_popen)
         self._api_server_popen = None
         time.sleep(0.5)
-        p = start_api_server()
+        p = start_api_server(self._api_config.get("access_scope", "local"))
         if not p or not p.pid:
             messagebox.showerror(self._lang["msg_error"], self._lang["msg_api_start_failed"])
             self._update_api_status_label(force_scan=True)

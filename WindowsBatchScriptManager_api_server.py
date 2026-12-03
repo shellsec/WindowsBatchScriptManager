@@ -20,7 +20,7 @@ API 服务：通过 HTTP 调用主程序的 CLI（优先 python main.py，无 ma
   python WindowsBatchScriptManager_api_server.py --docs                  # 开启 HTML 接入说明（默认已开）
   python WindowsBatchScriptManager_api_server.py --no-docs               # 根路径 / 只返回 JSON
 
-默认监听 0.0.0.0，可被本机及局域网/外网访问；仅本机访问可加 --host 127.0.0.1。
+默认仅本机访问（127.0.0.1）；需要其他机器访问时显式传入 --host 0.0.0.0。
 
 Python 安装（仅 API 脚本需要；主程序 exe 不需要 Python）：
   官方下载:     https://www.python.org/downloads/
@@ -90,7 +90,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.46"
+    __version__ = "1.3.47"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -1579,7 +1579,7 @@ def create_app():
 def main():
     import argparse
     p = argparse.ArgumentParser(description="Batch Script Manager API Server")
-    p.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0=all interfaces for external access; use 127.0.0.1 for local only)")
+    p.add_argument("--host", default="127.0.0.1", help="Bind host (default 127.0.0.1=local only; use 0.0.0.0 for external access)")
     p.add_argument("--port", type=int, default=8765, help="Port")
     p.add_argument("--api-key", default=None, help="API key (override env API_KEY)")
     p.add_argument("--no-auth", action="store_true", help="Disable authentication; all endpoints (list/start/stop/etc.) can be called without X-API-Key")
