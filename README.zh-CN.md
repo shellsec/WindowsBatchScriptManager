@@ -120,6 +120,8 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 ### 浏览器自动化
 
+在线或离线安装前，WBSM 会检测目标机的 Windows 类型、版本和架构。当前运行包要求 x64。低于 Windows 10 / Windows Server 2016 的机器会在下载或解包前收到兼容性提示。Playwright 的原生 Windows 官方支持范围为 Windows 11 / Windows Server 2019 及以上。通过预检后，仍须以远程账号启动浏览器验收，才会显示「已就绪」。
+
 在「远程运维」选择「启用浏览器自动化」或「离线安装」。WBSM 优先用系统级 Edge 和 Chrome，必要时下载配套浏览器，并按固定 SHA-256 校验组件。安装后通过本机 OpenSSH 和短时验证公钥，以远程运维账号启动无头浏览器验收，无需输入该账号的密码。未以管理员运行 WBSM 时，Windows 可能弹出权限确认。验收只打开本机空白页。
 
 就绪后，「复制 AI 接入信息」会附上远程 PowerShell 截图示例。脚本返回 PNG 的路径，可用 SFTP 从账号主目录下的 `WBSM-Screenshots` 下载。命名 Profile 保存在该账号的 `WBSM-Browser-Profiles` 中。卸载浏览器环境时保留这两个目录。「停止新截图」会暂停内置截图命令，已运行的任务可继续完成。

@@ -126,6 +126,8 @@ Under **Remote Access → Manage Keys**, view key comments and fingerprints, imp
 
 ### Browser automation
 
+Before an online or offline installation, WBSM checks the Windows edition, version, and architecture. The current runtime requires x64. Systems older than Windows 10 or Windows Server 2016 are stopped before downloading or extracting components. Playwright officially supports native Windows 11 and Windows Server 2019 or later. WBSM shows Ready only after the browser launches under the remote account.
+
 In **Remote Access**, select **Enable Browser Automation** or **Install from ZIP**. WBSM tries machine-wide Edge and Chrome first, then downloads the matching browser if needed. Packages are checked against pinned SHA-256 digests. WBSM automatically verifies a blank-page launch under the remote account using local OpenSSH and a short-lived key. It does not ask for the account password. Windows may prompt for elevation if WBSM is running without administrator privileges.
 
 Once ready, **Copy AI Connection** includes a PowerShell screenshot example. Download the resulting PNG over SFTP from `WBSM-Screenshots` in the remote account's home folder. Named profiles are stored in `WBSM-Browser-Profiles`. Uninstalling the runtime preserves both folders. **Stop New Captures** pauses the built-in screenshot command and lets running captures finish.

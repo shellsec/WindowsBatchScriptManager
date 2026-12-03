@@ -440,8 +440,16 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         account = connection.get("account")
         if browser_busy or not account:
             return
+        try:
+            platform = browser_runtime.browser_platform()
+        except RuntimeError as error:
+            show_result(str(error))
+            messagebox.showerror(dialog.title(), str(error), parent=dialog)
+            return
         preview = browser_runtime.installation_preview(_browser_root())
         detection = [
+            f"系统 / System · {platform}",
+            "",
             "检测到的浏览器 / Detected browsers",
             *(f"• {row['path']} ({row['version'] or '版本未知 / version unknown'})"
               for row in preview["browsers"]),

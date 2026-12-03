@@ -10,6 +10,7 @@ from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import stat
+import sys
 import tarfile
 import tempfile
 from urllib.error import URLError
@@ -67,6 +68,26 @@ WINDOWS_X64 = {
 
 class BrowserDownloadError(RuntimeError):
     """All configured upstream sources were unreachable or unavailable."""
+
+
+def browser_platform():
+    """Identify the Windows host and reject platforms the available runtime cannot use."""
+    if sys.platform != "win32":
+        raise RuntimeError("浏览器组件需要 Windows / The browser runtime requires Windows.")
+    version = sys.getwindowsversion()
+    major, minor, build = version.platform_version
+    family = "Windows" if version.product_type == 1 else "Windows Server"
+    architecture = (os.environ.get("PROCESSOR_ARCHITEW6432")
+                    or os.environ.get("PROCESSOR_ARCHITECTURE") or "unknown").upper()
+    detected = f"{family} {major}.{minor}.{build} ({architecture})"
+    if (major, minor, build) < (10, 0, 10240) or (
+        version.product_type != 1 and (major, minor, build) < (10, 0, 14393)
+    ) or architecture != "AMD64":
+        raise RuntimeError(
+            f"检测到 {detected}。当前浏览器组件需要 x64 Windows 10 或 Windows Server 2016 及以上。\n"
+            "Browser runtime requires x64 Windows 10 or Windows Server 2016 or later."
+        )
+    return detected
 
 
 def system_browsers():
@@ -401,6 +422,8 @@ def _select_browser(runtime, artifact, archive, verify, report, offline, previou
 
 def install(root, manifest, verify, report, *, account=None, offline=None):
     """Stage the runtime, call the caller's account-specific probe, then activate it."""
+    if manifest is WINDOWS_X64:
+        browser_platform()
     root = Path(root).absolute()
     root.mkdir(parents=True, exist_ok=True)
     with _runtime_lock(root):

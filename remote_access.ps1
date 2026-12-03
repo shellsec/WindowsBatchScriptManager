@@ -600,12 +600,15 @@ function Invoke-WbsmBrowserProbe($Request, $User) {
     }
     $bin = Split-Path $Matches[1]
     $keygen = Join-Path $bin 'ssh-keygen.exe'
-    $ssh = Join-Path $bin 'ssh.exe'
+    $ssh = Join-Path $PSScriptRoot 'openssh-client\ssh.exe'
+    if (-not (Test-Path -LiteralPath $ssh -PathType Leaf)) {
+        $ssh = Join-Path $bin 'ssh.exe'
+    }
     if (-not (Test-Path -LiteralPath $ssh -PathType Leaf)) {
         $ssh = Join-Path $systemDirectory 'OpenSSH\ssh.exe'
     }
     if (-not (Test-Path -LiteralPath $ssh -PathType Leaf)) {
-        throw 'The Windows OpenSSH Client is unavailable for local browser verification.'
+        throw 'An OpenSSH Client is unavailable for local verification. Use the WBSM offline build with its bundled client.'
     }
     $hostKey = Join-Path $sshData 'ssh_host_ed25519_key.pub'
     if (-not (Test-Path -LiteralPath $hostKey -PathType Leaf)) {

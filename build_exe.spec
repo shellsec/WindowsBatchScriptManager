@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+from zipfile import ZipFile
 from ui_language import LOCALE_MODULES
 
 # 嵌套平台目录已清理，无需再放大递归深度
@@ -22,6 +23,19 @@ if SSH_INSTALLER:
     if installer.suffix.lower() != ".msi" or hashlib.sha256(installer.read_bytes()).hexdigest() != expected:
         raise ValueError("Set WBSM_OPENSSH_SHA256 to the official x64 MSI SHA-256.")
     DATAS.append((str(installer), "openssh-installer"))
+SSH_CLIENT_ZIP = os.environ.get("WBSM_OPENSSH_CLIENT_ZIP")
+if SSH_CLIENT_ZIP:
+    archive = Path(SSH_CLIENT_ZIP).resolve()
+    expected = "b67ff8becd203502190ec42ac7787c24c2cd3325ed7700485fe7a1c83d2a7957"
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+        raise ValueError("Use the official OpenSSH 10.4.0.0 x64 ZIP for the bundled verification client.")
+    client = Path(workpath) / "openssh-client"
+    client.mkdir(parents=True, exist_ok=True)
+    with ZipFile(archive) as package:
+        for filename in ("ssh.exe", "libcrypto.dll"):
+            target = client / filename
+            target.write_bytes(package.read(f"OpenSSH-Win64/{filename}"))
+            DATAS.append((str(target), "openssh-client"))
 ONEFILE = os.environ.get("WBSM_ONEFILE", "1") == "1"
 
 EXCLUDES = [

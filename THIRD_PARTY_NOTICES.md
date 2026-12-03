@@ -15,7 +15,7 @@ Repository commit authors at this review were shellsec (two email identities). N
 | PyInstaller 6.22.3 | GPL with bootloader/bundling exception; the exception allows generated applications to use their own license |
 | PyInstaller hooks and build tools | Original licenses retained; build dependencies are not all runtime components |
 | FastAPI, Pydantic and optional API dependencies | MIT, BSD, PSF or dual permissive terms; exact installed versions and license files are listed in the manifest |
-| OpenSSH Windows 10.4.0.0 | Separate unmodified Microsoft installer, with original LICENSE and NOTICE; BSD/ISC/MIT-style and other bundled notices apply |
+| OpenSSH Windows 10.4.0.0 | Unmodified Microsoft installer and portable client files, with original LICENSE and NOTICE |
 | Microsoft VC/UCRT runtime libraries | Windows-only system runtime components; retain vendor notices and the Python Windows binary redistribution conditions in `Python-LICENSE.txt`. They are not relicensed under AGPL. |
 
 `third_party_licenses/manifest.json` records reviewed Python package versions and retained license files. The API script is distributed as source and its Python packages are installed separately. The manifest covers installed core API/build dependencies, not every possible optional extra such as uvloop, watchfiles or websockets. The desktop build excludes FastAPI/uvicorn, windnd, matplotlib and platform-specific managers.
@@ -24,7 +24,7 @@ The offline OpenSSH installer is `OpenSSH-Win64-v10.4.0.0.msi`, SHA-256 `788d864
 
 ## Corresponding source and build
 
-The GitHub release includes a source ZIP containing project source, tests, build configuration, license notices and instructions. See `PYINSTALLER.md`, `requirements-build.txt`, `build_exe.spec` and `docs/WINDOWS_REMOTE_ACCESS.md`. Build with Python 3.10 on Windows. Set `WBSM_ONEFILE=1`; the offline installer is optional and is verified using `WBSM_OPENSSH_MSI` and `WBSM_OPENSSH_SHA256`. Download the unchanged installer from the upstream release above to reproduce the offline payload. No production credentials or machine configuration are needed to build.
+The GitHub release includes a source ZIP containing project source, tests, build configuration, license notices and instructions. See `PYINSTALLER.md`, `requirements-build.txt`, `build_exe.spec` and `docs/WINDOWS_REMOTE_ACCESS.md`. Build with Python 3.10 on Windows. Set `WBSM_ONEFILE=1` for the portable EXE. The optional offline installer is verified using `WBSM_OPENSSH_MSI` and `WBSM_OPENSSH_SHA256`. Set `WBSM_OPENSSH_CLIENT_ZIP` to the official `OpenSSH-Win64.zip` from the same release to include the portable verification client. The build checks the ZIP against its pinned SHA-256 before extracting `ssh.exe` and `libcrypto.dll`. No production credentials or machine configuration are needed to build.
 
 API `/source`, MCP `get_source_info`, and the release's `SOURCE.txt` provide corresponding-source links. Operators who modify the program and offer network interaction must provide their actual corresponding source to those users under AGPL section 13; an unchanged upstream URL alone is insufficient for a modified deployment. AGPL permits commercial use; it does not require every private modification to be published on GitHub.
 
