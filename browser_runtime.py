@@ -426,15 +426,14 @@ def install_online(root, verify, report, *, account):
 
 def _download_release_bundle(target, report):
     tag = f"v{__version__}"
-    url = f"{program_update.RELEASES}/download/{tag}/{RELEASE_ZIP}"
-    metadata_url = f"https://api.github.com/repos/{program_update.REPO}/releases/tags/{tag}"
-    with program_update._open(metadata_url) as response:
-        release = json.loads(response.read(1024 * 1024))
+    release = program_update.release_metadata(f"tags/{tag}")
     if release.get("draft") or release.get("prerelease") or release.get("tag_name") != tag:
         raise ValueError("No matching official browser runtime release.")
-    asset = next((entry for entry in release.get("assets", []) if entry.get("browser_download_url") == url), {})
+    asset = next((entry for entry in release.get("assets", [])
+                  if program_update.official_asset_url(entry, tag, RELEASE_ZIP)), {})
+    url = program_update.official_asset_url(asset, tag, RELEASE_ZIP)
     match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", asset.get("digest") or "")
-    if not match:
+    if not url or not match:
         raise ValueError("The official release has no browser runtime ZIP with a SHA-256 digest.")
     maximum = 300 * 1024 * 1024
     for source in (url, *(f"{mirror}/{url}" for mirror in program_update.UPDATE_MIRRORS)):

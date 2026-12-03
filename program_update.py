@@ -12,10 +12,12 @@ import subprocess
 import tempfile
 import time
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile
 
-REPO = "shellsec/WindowsBatchScriptManager"
+REPO = "shellsec/WBSM"
+LEGACY_REPO = "shellsec/WindowsBatchScriptManager"
 RELEASES = f"https://github.com/{REPO}/releases"
 EXE_NAME = "WindowsBatchScriptManager.exe"
 MAX_PACKAGE_BYTES = 64 * 1024 * 1024
@@ -36,14 +38,16 @@ class Release:
 
 
 class _GitHubRedirect(HTTPRedirectHandler):
-    def __init__(self, mirror_host=None):
+    def __init__(self, mirror_host=None, *, metadata=False):
         self.mirror_host = mirror_host
+        self.metadata = metadata
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urlsplit(newurl)
         host = target.hostname or ""
         if target.scheme != "https" or not (
             host == "github.com" or host.endswith(".githubusercontent.com") or host == self.mirror_host
+            or (self.metadata and host == "api.github.com")
         ):
             raise ValueError("The update was redirected outside GitHub.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -53,7 +57,7 @@ def _open(url):
     request = Request(url, headers={"User-Agent": "WindowsBatchScriptManager"})
     host = urlsplit(url).hostname
     accelerated = host in {urlsplit(mirror).hostname for mirror in UPDATE_MIRRORS}
-    return build_opener(_GitHubRedirect(host if accelerated else None)).open(
+    return build_opener(_GitHubRedirect(host if accelerated else None, metadata=host == "api.github.com")).open(
         request, timeout=6 if accelerated else 15,
     )
 
@@ -106,11 +110,31 @@ def take_update_request(executable, current):
     return None
 
 
+def release_metadata(resource):
+    for repo in (REPO, LEGACY_REPO):
+        try:
+            with _open(f"https://api.github.com/repos/{repo}/releases/{resource}") as response:
+                return json.loads(response.read(1024 * 1024 + 1))
+        except HTTPError as error:
+            if error.code != 404 or repo == LEGACY_REPO:
+                raise
+            error.close()
+
+
+def official_asset_url(asset, tag, name):
+    url = asset.get("browser_download_url")
+    if not isinstance(url, str) or not url.startswith("https://github.com/"):
+        return ""
+    repo, separator, suffix = url.removeprefix("https://github.com/").partition("/releases/download/")
+    if separator and repo.casefold() in {REPO.casefold(), LEGACY_REPO.casefold()} and suffix == f"{tag}/{name}":
+        return url
+    return ""
+
+
 def check_release(current, *, progress=None):
     if progress:
         progress('checking', {'source': 'api.github.com'})
-    with _open(f"https://api.github.com/repos/{REPO}/releases/latest") as response:
-        data = json.loads(response.read(1024 * 1024 + 1))
+    data = release_metadata("latest")
     tag = data["tag_name"]
     if not isinstance(tag, str) or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         raise ValueError("Unsupported release tag.")
@@ -118,16 +142,15 @@ def check_release(current, *, progress=None):
     if data.get("draft") or data.get("prerelease") or _version(version) <= _version(current):
         return None
     name = f"WindowsBatchScriptManager-{version}-windows-x64.zip"
-    base = f"{RELEASES}/download/{tag}"
     assets = {asset["name"]: asset for asset in data["assets"]}
-    package = f"{base}/{name}"
-    checksum = package + ".sha256"
     package_asset = assets.get(name, {})
-    if package_asset.get("browser_download_url") != package:
+    package = official_asset_url(package_asset, tag, name)
+    if not package:
         raise ValueError("The release is missing the Windows ZIP.")
+    checksum = official_asset_url(assets.get(name + ".sha256", {}), tag, name + ".sha256")
     digest = package_asset.get("digest")
     match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", digest) if isinstance(digest, str) else None
-    if not match and assets.get(name + ".sha256", {}).get("browser_download_url") != checksum:
+    if not match and not checksum:
         raise ValueError("The release is missing the Windows ZIP checksum.")
     return Release(version, package, checksum, match[1].lower() if match else "")
 
