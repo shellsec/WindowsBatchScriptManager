@@ -358,3 +358,54 @@ When using SmartPacker or similar GUI tools, add exclude module arguments:
   - Retyping LAN IP and `X-API-Key` on every machine
   - GUI exe set to "Run as administrator" can make LAN `/list` fail with WinError 740
   - Putting the API script in the task list lets Restart All kill the API first
+
+## Maintenance mode and manual replacement
+
+Before replacing the EXE manually, choose **Settings → Start only WBSM next time**. Maintenance mode skips task and service auto-start, startup restarts, schedules, keep-alive and task chains. Existing processes keep running. Select **Resume automation** to resume future scheduling with the saved settings.
+
+Run `wbsm.exe -m` from CMD to enter maintenance mode for the current launch.
+
+<details>
+<summary>View maintenance mode</summary>
+
+![WBSM shows Maintenance mode in its window title while keeping the task list visible](screenshots/maintenance-en-US.png)
+
+</details>
+
+## Advanced remote access
+
+SSH and SFTP share TCP port 22 by default. In **Remote Access → Change Port**, change the port while OpenSSH is running. WBSM restarts OpenSSH, verifies the new listener, and rolls back on failure. **Copy AI Connection** includes the verified port and, when available, the password generated or changed in the current window. Treat that clipboard content as a credential. **Copy Password** prompts you to set or generate a password if none is available. The window shows the bundled OpenSSH installer version and offers official and faster download links.
+
+Enabling Remote Access and changing the port use the same **Copy AI Connection** format. The copied JSON retains the full `aiInstructions` prompt, and changing the port updates the port and both connection commands.
+
+Public IPv4 addresses configured on Windows network adapters appear in `publicAddresses` and the generated commands. Internet reachability depends on network configuration.
+
+The copied JSON also includes the public egress address shown by WBSM as `outboundPublicIp` when available. Confirm the external SSH/SFTP endpoint and port separately. The AI prompt explains how to share the development machine’s `.pub` key for import into WBSM.
+
+The **Directory Access** window lists granted paths and permissions. Select an entry and click **Revoke Selected** to remove the permission granted by WBSM. The copied `directories` list updates after the operation.
+
+Under **Remote Access → Manage Keys**, view key comments and fingerprints, import a public key, or revoke a selected key for future logins. Existing sessions continue.
+
+Directory Access can supplement an existing compatible Windows permission rule. Revoking restores the original rights when the rule still matches the one applied by WBSM.
+
+Directory grants remain readable from older records. A JSON parsing error now identifies the affected record or request.
+
+Directory Access lists saved WBSM grants and direct grants for the remote account at fixed-drive roots. External rules are labeled and can be managed in Windows Security.
+
+Manage Keys can copy a public key alone or with AI instructions. Directory Access still shows readable drive-root rules if saved grant history is unavailable.
+
+Use **Revoke All WBSM Grants** to remove directory grants managed by WBSM. **Revoke All Keys** removes the listed keys for new logins. Both operations require confirmation.
+
+Copy AI Connection can include current authorized public-key fingerprints and comments for local key matching. Windows may prompt for administrator approval. Directory Access displays the account and can remove a selected external drive-root rule after confirmation.
+
+### Changing development machines or keys
+
+If SSH reports `Server accepts key` but the client cannot sign, unlock the private key locally or load it into an SSH agent the client can use. If the new environment cannot use an authorized key, import its `.pub` once. Verify the replacement before revoking a retired key.
+
+In **Directory Access → Add Grant**, add multiple folders or drive roots to the list, select one permission level, and apply the batch once. Results are reported for each path.
+
+In the folder picker, Ctrl-select individual folders or use Shift or drag to select a range. Canceling preserves the draft in the current Remote Access window.
+
+### Browser data and verification
+
+Components use pinned SHA-256 checks. Verification opens a local blank page and Windows may prompt for elevation. Uninstalling the browser runtime preserves the remote account's WBSM-Browser-Profiles and WBSM-Screenshots folders. Stop New Captures pauses new requests and lets active captures finish.

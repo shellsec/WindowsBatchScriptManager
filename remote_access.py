@@ -540,14 +540,26 @@ def show_remote_access(parent, get_public_ip=lambda: None):
         refresh_browser()
         show_result(connection_summary(connection))
 
-    def install_desktop_mcp():
+    def change_desktop_mcp(*, uninstall=False):
+        if uninstall and not messagebox.askyesno(
+            dialog.title(),
+            "卸载 WBSM 安装的本机 Windows-MCP？请先关闭正在使用它的 AI 客户端会话。\n"
+            "Uninstall the WBSM-managed Windows-MCP? Close AI client sessions using it first.",
+            parent=dialog,
+        ):
+            return
+        root = _desktop_mcp_root()
         reports = queue.Queue()
         install_mcp_button.state(["disabled"])
+        uninstall_mcp_button.state(["disabled"])
         mcp_status.set("正在准备 / Preparing…")
 
         def run():
             try:
-                desktop_mcp.install(_desktop_mcp_root(), lambda phase, detail: reports.put((False, f"{phase}: {detail}")))
+                if uninstall:
+                    desktop_mcp.uninstall(root)
+                else:
+                    desktop_mcp.install(root, lambda phase, detail: reports.put((False, f"{phase}: {detail}")))
                 reports.put((True, ""))
             except Exception as error:
                 reports.put((True, str(error)))
@@ -557,7 +569,10 @@ def show_remote_access(parent, get_public_ip=lambda: None):
                 finished, result = reports.get_nowait()
                 if finished:
                     install_mcp_button.state(["!disabled"])
-                    mcp_status.set("安装失败 / Failed" if result else "已安装 / Installed")
+                    if desktop_mcp.has_installation(root):
+                        uninstall_mcp_button.state(["!disabled"])
+                    mcp_status.set("操作失败 / Failed" if result else
+                                   "已卸载 / Uninstalled" if uninstall else "已安装 / Installed")
                     if result:
                         messagebox.showerror(dialog.title(), result, parent=dialog)
                     return
@@ -1287,9 +1302,16 @@ def show_remote_access(parent, get_public_ip=lambda: None):
     mcp_bar = ttk.Frame(dialog)
     mcp_bar.grid(row=8, column=0, sticky="w", padx=8, pady=(0, 6))
     install_mcp_button = ttk.Button(
-        mcp_bar, text="安装本机 Windows-MCP / Install Local Windows-MCP", command=install_desktop_mcp,
+        mcp_bar, text="安装本机 Windows-MCP / Install Local Windows-MCP", command=change_desktop_mcp,
     )
     install_mcp_button.pack(side="left", padx=(0, 8))
+    uninstall_mcp_button = ttk.Button(
+        mcp_bar, text="卸载 Windows-MCP / Uninstall Windows-MCP",
+        command=lambda: change_desktop_mcp(uninstall=True),
+    )
+    if not desktop_mcp.has_installation(_desktop_mcp_root()):
+        uninstall_mcp_button.state(["disabled"])
+    uninstall_mcp_button.pack(side="left", padx=(0, 8))
     ttk.Button(
         mcp_bar, text="复制配置 / Copy Configuration",
         command=lambda: copy_text(json.dumps(desktop_mcp.config(_desktop_mcp_root()), ensure_ascii=False, indent=2)),

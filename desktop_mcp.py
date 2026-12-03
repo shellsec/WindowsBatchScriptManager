@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import queue
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
 
-from browser_runtime import _download, _runtime_lock, _unpack
+from browser_runtime import _download, _regular, _runtime_lock, _unpack
 
 PACKAGE = "windows-mcp==0.9.1"
 UV = {
@@ -27,6 +28,27 @@ def executable(root):
 def is_ready(root):
     installed = executable(root)
     return installed.is_file() and installed.with_suffix(".verified").is_file()
+
+
+def _install_paths(root):
+    return executable(root).parent.parent, Path(root) / "python"
+
+
+def has_installation(root):
+    return any(os.path.lexists(path) for path in _install_paths(root))
+
+
+def uninstall(root):
+    root = Path(root).absolute()
+    if not os.path.lexists(root):
+        return
+    with _runtime_lock(root):
+        paths = [path for path in _install_paths(root) if os.path.lexists(path)]
+        for path in paths:
+            if not _regular(path, stat.S_ISDIR) or path.resolve().parent != root.resolve():
+                raise OSError(f"Invalid Windows-MCP directory: {path}")
+        for path in paths:
+            shutil.rmtree(path)
 
 
 def config(root):

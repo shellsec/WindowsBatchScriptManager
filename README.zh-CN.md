@@ -4,10 +4,6 @@
 
 **让 Codex、Claude Code 直接操作 Windows 目标机。** 在 WBSM 中启用远程运维并复制接入信息，AI 就能通过 SSH 执行 PowerShell，通过 SFTP 上传和下载文件。
 
-手工替换 EXE 前，可在「设置 → 下次仅启动 WBSM」启用维护模式。下次打开时会跳过任务自启、启动时重启、定时、保活、任务串联，以及 API/MCP 和 SSH/SFTP 自启。现有进程继续运行。点「恢复自动化」后按原配置继续后续调度。
-
-在 CMD 中运行 `wbsm.exe -m`，可让本次启动直接进入维护模式。
-
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
@@ -21,12 +17,19 @@
 
 ![WBSM 简体中文主界面，展示任务列表、定时配置和 API/MCP 工具栏](docs/screenshots/zh-CN.jpg)
 
-<details>
-<summary>查看维护模式界面</summary>
+## 快速开始
 
-![WBSM 标题显示维护模式，任务保留在列表中](docs/screenshots/maintenance-zh-CN.png)
+1. 打开 [GitHub Releases](https://github.com/shellsec/wbsm/releases)，下载并解压 Windows ZIP。
+2. 运行 `wbsm.exe`。桌面 EXE 自带 Python 运行库。
+3. 点击「添加」选择脚本，再点击「启动」。Python、Node.js 等任务使用各自配置的解释器。
 
-</details>
+升级时请保留原有的 `WindowsBatchScriptManager_scripts.json` 和其他配置文件。
+
+通过顶部「检查程序更新」检查新版本。确认后，Windows 单文件版会下载并校验发行包，替换 EXE 后重启。更新重启会跳过配置为随 WBSM 启动的任务。
+
+- **本地脚本管理**：添加脚本后，可配置定时、队列和保活。[任务管理](docs/TASK_MANAGEMENT.md)
+- **AI 远程运维**：在目标机开启 SSH/SFTP，复制 AI 接入信息。[首次接入](#首次接入)
+- **API/MCP**：在主界面启动 API / MCP，让本机 AI 调用已登记的任务。[启动方式](#远程-api-与-mcp)
 
 ### WBSM 在 AI 工作流里的三种用法
 
@@ -58,16 +61,6 @@
 适合已有多台 Windows 业务机、维护人员有限的运维和研发团队，例如扫描机、采集机、构建机、定时数据处理和备份任务。保留现有系统与运行环境，本地集中管理每台机器的任务，需要部署、查日志和排错时再让 AI 通过 SSH 接入。
 
 任务管理、SSH 维护与可选任务 MCP 是独立入口。目前不是集中多机运维平台，也不承诺无人值守下所有故障自动恢复。正式使用前，请在本单位环境验证权限、升级恢复和持续运行行为。
-
-## 快速开始
-
-1. 打开 [GitHub Releases](https://github.com/shellsec/wbsm/releases)，下载并解压 Windows ZIP。
-2. 运行 `wbsm.exe`。桌面 EXE 自带 Python 运行库。
-3. 点击「添加」选择脚本，再点击「启动」。Python、Node.js 等任务使用各自配置的解释器。
-
-升级时请保留原有的 `WindowsBatchScriptManager_scripts.json` 和其他配置文件。
-
-通过顶部「检查程序更新」检查新版本。确认后，Windows 单文件版会下载并校验发行包，替换 EXE 后重启。更新重启会跳过配置为随 WBSM 启动的任务。
 
 ## 核心功能
 
@@ -101,54 +94,16 @@ Get-Item -Force -LiteralPath "$env:SystemDrive\hiberfil.sys"
 
 ## AI 远程运维
 
-| 目标系统 | 接入方式 |
-| --- | --- |
-| **Windows** | 在 WBSM 中打开 **远程运维 → 启用**，确认管理员授权，一键配置 OpenSSH Server 和专用普通账号。离线版可使用随附安装包。启用后点击 **复制 AI 接入信息**，交给开发机上的 Codex 或 Claude Code。 |
-| **Linux / macOS** | 直接使用目标机已启用的 SSH/SFTP，默认端口为 **22**。无需安装 WBSM 或额外适配。目标机使用自定义端口时，按实际端口连接。 |
-
-SSH 和 SFTP 默认共用 TCP 22 端口。OpenSSH 运行时，可在「远程运维 → 修改端口」修改。WBSM 会重启服务并验证新端口监听，失败时回滚。「复制 AI 接入信息」会带上生效的端口。当前窗口生成或修改过密码时，也会一并复制密码，请按凭据处理剪贴板内容。没有可复制的密码时，「复制密码」会提示先设置或随机生成。窗口同时显示内置 OpenSSH 离线包版本，并提供「加速下载」和「官方下载」入口。
-
-首次启用和修改端口后，「复制 AI 接入信息」使用同一套字段和顺序，并保留完整的 `aiInstructions` 提示词。修改端口会同步更新 SSH 和 SFTP 命令。
-
-Windows 网卡上的公网 IPv4 会列在 `publicAddresses`，并用于生成 SSH/SFTP 命令。能否从外网连接取决于网络配置。
-
-WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`。它是公网出口地址，外网接入地址和端口仍需确认。提示词也说明了如何输出开发机的 `.pub` 公钥并导入 WBSM。
-
-在「远程运维 → 授权目录」选择文件夹或磁盘根目录，为当前远程账号授予只读或可修改权限。可修改包含删除权限。子项可继承授权，已关闭继承的项目可能需要单独授权。「复制 AI 接入信息」会在 `directories` 中列出已配置的路径和权限。
-
-### 浏览器自动化
-
-在线或离线安装前，WBSM 会检测目标机的 Windows 类型、版本和架构。当前运行包要求 x64。低于 Windows 10 / Windows Server 2016 的机器会在下载或解包前收到兼容性提示。Playwright 的原生 Windows 官方支持范围为 Windows 11 / Windows Server 2019 及以上。通过预检后，仍须以远程账号启动浏览器验收，才会显示「已就绪」。本版使用 Node.js 24.15.0 和 Playwright 1.65.2。系统已安装的 Edge 或 Chrome 通过启动验收后直接复用。需要下载浏览器时，使用固定版本 Chrome for Testing 159.0.8154.6（x64）。
-
-在「远程运维」选择「启用浏览器自动化」或「离线安装」。WBSM 优先用系统级 Edge 和 Chrome，必要时下载配套浏览器，并按固定 SHA-256 校验组件。安装后通过本机 OpenSSH 和短时验证公钥，以远程运维账号启动无头浏览器验收，无需输入该账号的密码。未以管理员运行 WBSM 时，Windows 可能弹出权限确认。验收只打开本机空白页。
-
-就绪后，「复制 AI 接入信息」会附上远程 PowerShell 截图示例。脚本返回 PNG 的路径，可用 SFTP 从账号主目录下的 `WBSM-Screenshots` 下载。命名 Profile 保存在该账号的 `WBSM-Browser-Profiles` 中。卸载浏览器环境时保留这两个目录。「停止新截图」会暂停内置截图命令，已运行的任务可继续完成。
-
-同一台 Windows 上的 AI 客户端也可以使用「安装本机 Windows-MCP」和「复制配置」，按需接入交互式桌面上的原生软件和系统弹窗。它以 stdio 运行，需要可访问的 Windows 桌面会话。
-
-「授权目录」窗口会列出已授权的路径和权限。选中一条并点击「撤销选中」，即可取消 WBSM 授予的这项权限。复制 AI 接入信息时，`directories` 会同步更新。
-
-自动更新优先使用 GitHub 官方发布 API 提供的 SHA-256 摘要。API 未提供时才下载官方校验文件。更新包通过 SHA-256 校验后才会安装。
-
-在「远程运维 → 管理公钥」可查看公钥备注和指纹、导入公钥，或单独撤销选中公钥的新登录权限。已建立的连接继续运行。
-
-「授权目录」可以补足兼容的现有 Windows 权限规则，包括磁盘根目录。撤销时，如规则仍与 WBSM 应用后的状态相符，会恢复原有权限。
-
-授权目录兼容旧版记录格式。JSON 解析出错时，提示会标明具体记录或请求。
-
-「授权目录」显示 WBSM 历史授权以及固定磁盘根目录上直接授予当前远程账号的规则。外部规则会单独标明，可在 Windows 安全属性管理。
-
-「管理公钥」支持复制公钥，或连同 AI 使用提示一起复制。历史授权记录读取失败时，「授权目录」仍会列出可读取的盘根权限规则。
-
-「授权目录」支持确认后撤销全部 WBSM 授权，外部权限规则保留。「管理公钥」支持确认后撤销列表里所有公钥的新登录权限。
-
-「复制 AI 接入信息」可附上当前授权公钥的指纹和备注，供开发机匹配密钥。Windows 可能提示管理员授权。「授权目录」显示当前账号，支持确认后移除选中的外部盘根规则。
-
 ### 首次接入
 
 1. 在 Windows 目标机打开「远程运维 → 启用」，确认开发机可访问的地址和端口。
 2. 点击「复制 AI 接入信息」，把剪贴板中的 JSON 发给 Codex 或 Claude Code，让它核对服务器指纹并匹配本机密钥。
 3. 如果没有可用的已授权密钥，在「远程运维 → 管理公钥 → 导入公钥」粘贴开发机的 `.pub` 公钥。使用同一把密钥重试，用 SSH 的 `hostname` 和 SFTP 的 `pwd` 验证登录，再单独验证实际项目目录权限。
+
+| 目标系统 | 接入方式 |
+| --- | --- |
+| **Windows** | 在 WBSM 中打开 **远程运维 → 启用**，确认管理员授权，一键配置 OpenSSH Server 和专用普通账号。离线版可使用随附安装包。启用后点击 **复制 AI 接入信息**，交给开发机上的 Codex 或 Claude Code。 |
+| **Linux / macOS** | 直接使用目标机已启用的 SSH/SFTP，默认端口为 **22**。无需安装 WBSM 或额外适配。目标机使用自定义端口时，按实际端口连接。 |
 
 ### 日常使用
 
@@ -158,24 +113,37 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 操作生产机时，可点「一键移除远程运维」右边的「复制生产审批约定」，单独发给 AI。只读检查可直接执行，变更先提交操作单并等批准，高风险操作需再次确认。复制内容仅包含审批约定，实际执行仍由 AI 工具和 Windows 权限控制。
 
-### 换开发机或密钥失效
+### 公钥与目录权限
 
-如果日志显示 `Server accepts key`，但客户端未完成签名，先在开发机本地解锁私钥，或加载到当前 SSH 客户端可用的代理。如果新环境无法使用已有授权密钥，就导入它的 `.pub` 公钥一次。新密钥验证通过后，再撤销停用的旧公钥。
+在「管理公钥」查看指纹、导入或撤销公钥。撤销影响后续登录。私钥保存在开发机。
 
-在「授权目录 → 新增授权」可把多个文件夹或盘符加入列表，统一选择权限后一次应用，结果按路径显示。
+在「远程运维 → 授权目录」选择文件夹或磁盘根目录，为当前远程账号授予只读或可修改权限。可修改包含删除权限。子项可继承授权，已关闭继承的项目可能需要单独授权。「复制 AI 接入信息」会在 `directories` 中列出已配置的路径和权限。
 
-在目录选择窗口可用 Ctrl 多选同层文件夹，或用 Shift、鼠标拖选连续项。取消后保留草稿，直到关闭整个远程运维窗口。
+[远程运维进阶](docs/USER_GUIDE.zh-CN.md#远程运维进阶)
 
 ![Windows 远程运维窗口，OpenSSH 正在运行，可复制 AI 接入信息。截图使用示例地址。](docs/screenshots/remote-access-windows.png)
 
-- **远程部署**：在开发机改好代码后，通过 SFTP 上传 Python 脚本或 EXE，再通过 SSH 在目标机启动并检查健康端点。
-- **排障和修改**：查询进程、下载可读日志、替换可写目录里的脚本，或检查目标机是否能运行 Python、Git 和 Docker。
-- **重复连接**：在目标机导入开发机的 SSH 公钥后，可以免密登录。文件访问和命令执行范围由目标机账号权限决定。
+### 浏览器自动化
 
-远程运维使用标准 SSH/SFTP 命令。下方的 HTTP API 和 MCP 继续用于查询、启动和停止 WBSM 中已配置的任务。 [远程运维配置与验收](docs/WINDOWS_REMOTE_ACCESS.md)
+| 检查项 | 要求 |
+| --- | --- |
+| 安装预检 | 在线和离线安装都会先检测系统类型、版本和架构。当前运行包要求 x64 Windows 10 / Server 2016 或更新版本。低于门槛会在下载或解包前提示。 |
+| Playwright 官方支持 | 原生 Windows 11 / Server 2019 或更新版本。Windows 10 和 Server 2016 可能通过预检，实际可用性以启动验收为准。 |
+| 运行组件及浏览器 | Node.js 24.15.0、Playwright 1.65.2。优先验收系统 Edge 或 Chrome。备用浏览器为 Chrome for Testing 159.0.8154.6 x64。 |
+
+1. 在「远程运维」选择「启用浏览器自动化」或「离线安装」。
+2. WBSM 通过本机 SSH 以远程账号启动无头浏览器验收，无需输入账号密码。通过后显示「已就绪」。
+3. 点击「复制 AI 接入信息」，将截图示例交给 AI，通过 SFTP 从远程账号的 `WBSM-Screenshots` 取回 PNG。
+
+### Windows-MCP 桌面操作
+
+在「远程运维」按需安装本机 Windows-MCP，再点「复制配置」交给同机 AI 客户端。它使用 stdio，需要可访问的交互桌面。「卸载 Windows-MCP」清理 WBSM 安装的组件。若已在 AI 客户端添加配置，请在客户端删除对应条目。
 
 ## 远程 API 与 MCP
 
+1. 在主界面 **API / MCP** 区域点击 **启动 API / MCP**。首次启动会释放内置脚本。服务需要系统 Python、FastAPI 和 Uvicorn。
+2. 「访问范围」默认是「仅本机」，MCP 地址为 `http://127.0.0.1:8765/mcp`。可点「复制 MCP 地址」或「打开 API 页面」。
+3. 需要其他机器直连时，先配置专用 API Key，再切换访问范围并重启 API。HTTP 请求带上 `X-API-Key`。
 
 通过鉴权的 `GET /program/update` 检查更新。直接调用 `POST /program/update` 即可排队升级到最新正式版，提交自定义 API Key 即可，请求体可省略。正在运行的 Windows 单文件桌面版会检查官方发布，发现新版后等待队列和任务串联完成，再安装并重启。HTTP 202 表示请求已排队。
 「端口／进程」旁的「远程体检」可查看 CPU、可用内存、磁盘空间、开机时间、RDP 和 OpenSSH 服务状态、本机 TCP 监听端口及任务进程状态。启用 API 鉴权后，可通过 `GET /host/diagnostics` 或 MCP `get_host_diagnostics` 读取同一份只读报告。客户端连通性和登录结果需从开发机验证。
@@ -186,22 +154,20 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 启动本机 API 后，可点击「打开 API 页面」。桌面端「仅重启正在运行的任务」只确认一次，失败项显示在状态栏。HTTP 对应 `POST /restart-running`，MCP 对应 `restart_running`。已有旧版 API 脚本时，请在设置中恢复内置 MCP/API 脚本，再重启 API。
 
-在服务器上运行 `wbsm.exe`，点击「启动 API / MCP」时会自动把内置的 `WindowsBatchScriptManager_api_server.py` 释放到 EXE 所在目录。API 服务需要服务器上的 Python 和以下依赖。允许其他机器访问前，请设置专用密钥。
-
 在「设置 → 恢复内置 MCP/API 脚本」可以先备份现有脚本，再恢复内置版本。下次启动 API/MCP 时使用恢复后的脚本。
 
 安装依赖后，可在目标机主界面 **API / MCP** 区域点击 **启动 API / MCP**。运行状态会显示 MCP 地址，可点 **复制 MCP 地址**。找不到脚本或启动失败时，先检查文件位置和 **检测运行环境** 的结果。也可以从 PowerShell 手动启动。
 
 ```powershell
 python -m pip install fastapi "uvicorn[standard]"
-python WindowsBatchScriptManager_api_server.py --host 0.0.0.0 --port 8765 --api-key "<你的密钥>"
+python WindowsBatchScriptManager_api_server.py --host 127.0.0.1 --port 8765 --api-key "<你的密钥>"
 ```
-
-API/MCP 的「访问范围」默认是「仅本机」，地址为 `http://127.0.0.1:8765/mcp`。需要远程接入时，切换到「允许其他机器访问」并重启 API，再复制 MCP 地址。HTTP 请求使用 `X-API-Key`。如已有 API 进程在运行，升级后也需重启 API 才会应用访问范围。[API 与 MCP 参考](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
 
 MCP 提供只读工具 `get_task_logs`（日志查询）和 `get_task_result`（执行记录查询）。[查询方式与限制](docs/MCP_TASK_DIAGNOSTICS.md)
 
 ## 文档
+
+- [维护模式与手工换包](docs/USER_GUIDE.zh-CN.md#维护模式与手工换包)
 
 - [命令行与自动化](docs/USER_GUIDE.zh-CN.md#命令行cli)
 - [Windows、macOS 和 Linux 源码运行](docs/USER_GUIDE.zh-CN.md#运行方式)

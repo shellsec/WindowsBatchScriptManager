@@ -34,6 +34,27 @@ class BrowserRuntimeTests(unittest.TestCase):
         self.assertEqual(ready["command"], str(executable))
         self.assertEqual(ready["args"], ["serve"])
 
+    def test_desktop_mcp_uninstall_removes_only_its_runtime(self):
+        root = self.root / "Windows-MCP"
+        executable = desktop_mcp.executable(root)
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+        executable.with_suffix(".verified").touch()
+        (root / "python").mkdir()
+        unrelated = root / "user-settings.json"
+        unrelated.write_text("{}")
+        browser = self.root / "Browser"
+        browser.mkdir()
+
+        self.assertTrue(desktop_mcp.has_installation(root))
+        desktop_mcp.uninstall(root)
+        desktop_mcp.uninstall(root)
+
+        self.assertFalse(desktop_mcp.has_installation(root))
+        self.assertFalse(desktop_mcp.is_ready(root))
+        self.assertTrue(unrelated.is_file())
+        self.assertTrue(browser.is_dir())
+
     def install(self, contents, version, probe, *, checksum=None, name="browser.exe"):
         package = io.BytesIO()
         with zipfile.ZipFile(package, "w") as archive:
