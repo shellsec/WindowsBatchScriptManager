@@ -1,8 +1,10 @@
-# WBSM
+# WBSM · A simple, secure way to connect Windows to AI agents
 
-**WBSM** stands for **Windows Batch Script Manager**. It manages batch, Python, Node.js, PowerShell, and EXE tasks on Windows, with scheduling, queues, process supervision, and remote operation through HTTP API or MCP.
+On the Windows target, open WBSM and select **Remote Access → Enable → Copy AI Connection**. Share the connection details with Codex, Claude Code, or an SSH/SFTP-capable Cursor workflow on your development machine. The agent can run PowerShell over SSH, upload release files, and retrieve logs over SFTP. Remote sessions use a dedicated standard Windows account, and its directory permissions govern file access.
 
-**Give Codex or Claude Code access to a Windows target.** Enable Remote Access in WBSM and copy the connection details so your AI coding agent can run PowerShell over SSH and transfer files over SFTP.
+Enable browser automation on demand to inspect internal sites and retrieve screenshots over SFTP. For persistent script workloads, WBSM provides scheduling, queues, and process supervision. Use HTTP API or MCP to inspect, start, or stop configured tasks.
+
+WBSM stands for **Windows Batch Script Manager** and supports batch, Python, Node.js, PowerShell, and EXE tasks.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)

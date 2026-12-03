@@ -1,8 +1,10 @@
-# WBSM
+# WBSM · 把 Windows 机器安全、省事地接入 AI
 
-**WBSM** 是 **Windows Batch Script Manager** 的缩写，是一款 Windows 脚本管理与 AI 远程运维工具。支持管理批处理、Python、Node.js、PowerShell 和 EXE 任务，并提供定时调度、队列、进程守护及 HTTP API / MCP。
+在 Windows 上打开 WBSM，选择 **远程运维 → 启用 → 复制 AI 接入信息**，交给开发机上的 Codex、Claude Code 或支持 SSH/SFTP 的 Cursor 工作流。AI 可以通过 SSH 执行 PowerShell、通过 SFTP 上传部署包或下载日志。远程会话使用专用 Windows 普通账号，文件访问受该账号的目录权限约束。
 
-**让 Codex、Claude Code 直接操作 Windows 目标机。** 在 WBSM 中启用远程运维并复制接入信息，AI 就能通过 SSH 执行 PowerShell，通过 SFTP 上传和下载文件。
+需要巡检内网页面时，可按需启用浏览器自动化并通过 SFTP 取回截图。需要长期运行的脚本任务，则由 WBSM 提供定时、队列和进程守护，也可通过 HTTP API / MCP 查询或启停。
+
+WBSM 源自 **Windows Batch Script Manager**，支持批处理、Python、Node.js、PowerShell 和 EXE 任务。
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
