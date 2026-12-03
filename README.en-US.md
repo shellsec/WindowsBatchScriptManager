@@ -17,7 +17,14 @@ Before replacing the EXE manually, choose **Settings → Start only WBSM next ti
 
 [TOKEN2ROI (AI Top-Ups)](https://token2roi.com/) · [aiv123.com](https://aiv123.com/) · [Sponsor on Afdian](https://ifdian.net/a/shellsec) · [ofox.ai](https://ofox.io/x/aiv123)
 
-![English desktop app showing tasks and an HTTP response](docs/screenshots/en-US.jpg?v=1.3.7)
+![WBSM in English showing the task list, schedule settings, and API/MCP toolbar](docs/screenshots/en-US.jpg)
+
+<details>
+<summary>View maintenance mode</summary>
+
+![WBSM shows Maintenance mode in its window title while keeping the task list visible](docs/screenshots/maintenance-en-US.png)
+
+</details>
 
 ### Three ways to use WBSM in an AI workflow
 

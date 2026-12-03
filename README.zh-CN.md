@@ -17,7 +17,14 @@
 
 [TOKEN2ROI（AI 代充）](https://token2roi.com/) · [aiv123.com](https://aiv123.com/) · [爱发电](https://ifdian.net/a/shellsec) · [ofox.ai](https://ofox.io/x/aiv123)
 
-![简体中文界面展示任务列表和 HTTP 返回结果](docs/screenshots/zh-CN.jpg)
+![WBSM 简体中文主界面，展示任务列表、定时配置和 API/MCP 工具栏](docs/screenshots/zh-CN.jpg)
+
+<details>
+<summary>查看维护模式界面</summary>
+
+![WBSM 标题显示维护模式，任务保留在列表中](docs/screenshots/maintenance-zh-CN.png)
+
+</details>
 
 ### WBSM 在 AI 工作流里的三种用法
 
