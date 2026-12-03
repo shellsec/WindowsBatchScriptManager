@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile
@@ -123,10 +124,38 @@ def official_asset_url(asset, tag, name):
     return ""
 
 
+def _check_release_from_page(current):
+    with _open(f"{RELEASES}/latest") as response:
+        destination = urlsplit(response.geturl())
+    match = re.fullmatch(r"/([^/]+/[^/]+)/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)", destination.path)
+    if (destination.scheme != "https" or destination.netloc != "github.com" or not match
+            or match[1].casefold() != REPO.casefold()):
+        raise ValueError("The official latest release page did not identify a supported release.")
+    tag = match[2]
+    version = tag[1:]
+    if _version(version) <= _version(current):
+        return None
+    package = f"{RELEASES}/download/{tag}/WindowsBatchScriptManager-{version}-windows-x64.zip"
+    return Release(version, package, package + ".sha256")
+
+
 def check_release(current, *, progress=None):
     if progress:
         progress('checking', {'source': 'api.github.com'})
-    data = release_metadata("latest")
+    try:
+        data = release_metadata("latest")
+    except HTTPError as error:
+        headers = error.headers or {}
+        limited = error.code == 429 or (error.code == 403 and (
+            headers.get("X-RateLimit-Remaining") == "0" or headers.get("Retry-After")
+            or "rate limit" in str(error.reason).lower()
+        ))
+        if not limited:
+            raise
+        error.close()
+        if progress:
+            progress('checking_release_page', {})
+        return _check_release_from_page(current)
     tag = data["tag_name"]
     if not isinstance(tag, str) or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         raise ValueError("Unsupported release tag.")

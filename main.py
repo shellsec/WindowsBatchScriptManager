@@ -11312,6 +11312,8 @@ class BatchManagerApp(TaskFeatureMixin):
     def _show_update_progress(self, stage, details):
         labels = {
             'checking': ('正在检查新版（GitHub 官方 API）…', 'Checking for updates (official GitHub API)…'),
+            'checking_release_page': ('GitHub API 已限流，正在查询官方发布页…',
+                                      'GitHub API rate limited. Checking the official Releases page…'),
             'checksum': ('正在获取官方 SHA-256 校验文件…', 'Fetching the official SHA-256 checksum…'),
             'source': ('正在下载，线路：', 'Downloading from: '),
             'retry': ('线路失败，将尝试下一条可用线路：', 'Source failed; trying the next available source: '),
