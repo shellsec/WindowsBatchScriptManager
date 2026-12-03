@@ -5629,11 +5629,11 @@ class TailLogDialog(tk.Toplevel):
 # ---------------------------------------------------------------------------
 
 class BatchManagerApp(TaskFeatureMixin):
-    def __init__(self, start_minimized_cli: bool = False):
+    def __init__(self, start_minimized_cli: bool = False, maintenance_cli: bool = False):
         self._start_minimized_cli = bool(start_minimized_cli)
         self._maintenance_path = CONFIG_PATH.with_name("maintenance.json")
         self._maintenance_state = self._read_maintenance_state()
-        self._maintenance_active = self._maintenance_state is not None
+        self._maintenance_active = maintenance_cli or self._maintenance_state is not None
         self._app_config = {"start_minimized": False, "close_to_tray": False}
         self._load_app_config()
         self.root = tk.Tk()
@@ -8989,7 +8989,7 @@ class BatchManagerApp(TaskFeatureMixin):
 
     def _on_maintenance_action(self):
         try:
-            if self._maintenance_state is None:
+            if self._maintenance_state is None and not self._maintenance_active:
                 if not _atomic_write_json(self._maintenance_path, {"state": "pending"}):
                     raise OSError(self._task_text("无法保存维护模式状态。", "Could not save maintenance mode."))
                 self._maintenance_state = "pending"
@@ -9001,7 +9001,8 @@ class BatchManagerApp(TaskFeatureMixin):
                 if was_active:
                     self._refresh_status(and_set_status=False)
                     self._init_schedule_last_run()
-                self._maintenance_path.unlink(missing_ok=True)
+                if self._maintenance_state is not None:
+                    self._maintenance_path.unlink(missing_ok=True)
                 self._maintenance_state = None
                 self._maintenance_active = False
                 message = (self._task_text("已恢复后续自动化。", "Automation resumed for future runs.") if was_active
@@ -11462,7 +11463,8 @@ class BatchManagerApp(TaskFeatureMixin):
             self._show_update_progress('installing', {})
             self._save_config()
             program_update.write_running_tasks(staged, self._running_tasks_for_restart())
-            program_update.launch_installer(launch_child_process, executable, staged)
+            program_update.launch_installer(launch_child_process, executable, staged,
+                                            maintenance=self._maintenance_active)
         except Exception as exc:
             for file in (staged, program_update.task_snapshot_path(staged)):
                 try:
@@ -11539,6 +11541,8 @@ class BatchManagerApp(TaskFeatureMixin):
                 args = [sys.executable]
             else:
                 args = [sys.executable, os.path.abspath(sys.argv[0])] + sys.argv[1:]
+            if self._maintenance_active:
+                args.append("-m")
             launch_child_process(args, env=env)
         except Exception as e:
             self._restart_pending = False
@@ -12249,9 +12253,12 @@ if __name__ == "__main__":
         return found
 
     start_minimized_cli = _pop_gui_flag("--minimized")
+    maintenance_cli = sys.argv[1:] == ["-m"]
+    if maintenance_cli:
+        sys.argv.pop()
     if len(sys.argv) >= 2:
         first = (sys.argv[1] or "").strip().lower()
         if first in ("--list", "-l", "--status", "--start", "--stop", "--restart", "--start-all", "--stop-all", "--restart-all", "--restart-running",
                      "--config-path", "--add", "--delete", "--update", "--export", "--import", "--replace", "--json") or first.startswith("--"):
             sys.exit(cli_main())
-    BatchManagerApp(start_minimized_cli=start_minimized_cli).run()
+    BatchManagerApp(start_minimized_cli=start_minimized_cli, maintenance_cli=maintenance_cli).run()

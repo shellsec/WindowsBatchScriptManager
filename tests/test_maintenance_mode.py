@@ -1,10 +1,13 @@
+import base64
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
 from main import BatchManagerApp
+from program_update import launch_installer
 
 
 class MaintenanceModeTests(unittest.TestCase):
@@ -63,3 +66,29 @@ class MaintenanceModeTests(unittest.TestCase):
         self.app._write_schedule_debug = Mock()
         self.app._check_schedules()
         self.app._write_schedule_debug.assert_called_once()
+
+    def test_cli_maintenance_does_not_create_a_persistent_marker(self):
+        self.app._maintenance_active = True
+        self.app.run()
+        self.assertFalse(self.app._maintenance_path.exists())
+
+        self.app._refresh_remote_access_title.assert_called_once_with(start_if_configured=False)
+        callbacks = {call.args[1].__name__ for call in self.app.root.after.call_args_list}
+        self.assertTrue(callbacks.isdisjoint({
+            "_do_launch_on_start_items", "_restart_on_start_items", "_do_launch_api_on_start",
+        }))
+        self.app._refresh_status = Mock()
+        self.app._init_schedule_last_run = Mock()
+        self.app._on_maintenance_action()
+        self.assertFalse(self.app._maintenance_active)
+        self.assertFalse(self.app._maintenance_path.exists())
+
+    def test_update_relaunch_passes_maintenance_only_when_active(self):
+        launch = Mock()
+        for maintenance in (False, True):
+            launch_installer(launch, Path("WBSM.exe"), Path("staged.exe"), maintenance=maintenance)
+            encoded = launch.call_args.args[0][-1]
+            script = base64.b64decode(encoded).decode("utf-16-le")
+            args = re.search(r"FromBase64String\('([^']+)'\)", script)[1]
+            self.assertIs(json.loads(base64.b64decode(args))[4], maintenance)
+            self.assertIn("if ($paths[4]) { $launch.ArgumentList = '-m' }", script)

@@ -18,7 +18,7 @@ from zipfile import ZipFile
 
 REPO = "shellsec/wbsm"
 RELEASES = f"https://github.com/{REPO}/releases"
-EXE_NAME = "WindowsBatchScriptManager.exe"
+EXE_NAME = "wbsm.exe"
 MAX_PACKAGE_BYTES = 64 * 1024 * 1024
 UPDATE_MIRRORS = (
     "https://gh-proxy.com",
@@ -291,11 +291,11 @@ def read_running_tasks(executable):
             pass
 
 
-def launch_installer(launch_process, executable, staged):
+def launch_installer(launch_process, executable, staged, *, maintenance=False):
     """Wait for GUI exit, replace atomically, and retain the old EXE for recovery."""
     powershell = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32/WindowsPowerShell/v1.0/powershell.exe"
     args = base64.b64encode(json.dumps([
-        str(executable), str(staged), os.getpid(), str(task_snapshot_path(staged)),
+        str(executable), str(staged), os.getpid(), str(task_snapshot_path(staged)), maintenance,
     ]).encode()).decode("ascii")
     script = r"""
 $ErrorActionPreference = 'Stop'
@@ -321,7 +321,9 @@ try {
     Remove-Item Env:_PYI_APPLICATION_HOME_DIR -ErrorAction SilentlyContinue
     $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
     $env:WBSM_UPDATE_TASKS = $paths[3]
-    Start-Process -FilePath $target -WorkingDirectory ([IO.Path]::GetDirectoryName($target))
+    $launch = @{ FilePath = $target; WorkingDirectory = ([IO.Path]::GetDirectoryName($target)) }
+    if ($paths[4]) { $launch.ArgumentList = '-m' }
+    Start-Process @launch
 } catch {
     $reason = $_.Exception.Message
     if ($replaced) {

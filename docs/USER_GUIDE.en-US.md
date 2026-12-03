@@ -126,7 +126,7 @@ Optional API: `pip install fastapi uvicorn` then `python3 WindowsBatchScriptMana
 
 ## Command Line (CLI)
 
-Running without arguments starts the GUI; with arguments it runs in CLI mode and exits after the command (for scripts and automation). **When built as exe on Windows**, same support: `WindowsBatchScriptManager.exe --list --json`.
+Running without arguments starts the GUI; with arguments it runs in CLI mode and exits after the command (for scripts and automation). **When built as exe on Windows**, same support: `wbsm.exe --list --json`.
 
 | Argument | Description |
 |----------|-------------|

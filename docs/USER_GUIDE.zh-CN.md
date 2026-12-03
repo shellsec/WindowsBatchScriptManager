@@ -148,7 +148,7 @@ curl -H "X-API-Key: change-me-in-production" "http://127.0.0.1:8765/list"
 
 ## 命令行（CLI）
 
-不带参数运行为 GUI；带参数则为 CLI，执行后退出，便于脚本与自动化调用。**Windows 打包为 exe 后**同样支持：`WindowsBatchScriptManager.exe --list --json`。
+不带参数运行为 GUI；带参数则为 CLI，执行后退出，便于脚本与自动化调用。**Windows 打包为 exe 后**同样支持：`wbsm.exe --list --json`。
 
 | 参数 | 说明 |
 |------|------|

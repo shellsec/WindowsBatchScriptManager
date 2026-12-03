@@ -55,7 +55,7 @@ exe = EXE(
     a.binaries if ONEFILE else [],
     a.datas if ONEFILE else [],
     [],
-    name="WindowsBatchScriptManager",
+    name="wbsm",
     exclude_binaries=not ONEFILE,
     debug=False,
     bootloader_ignore_signals=False,
@@ -75,5 +75,5 @@ exe = EXE(
 if not ONEFILE:
     coll = COLLECT(
         exe, a.binaries, a.datas,
-        strip=False, upx=False, name="WindowsBatchScriptManager",
+        strip=False, upx=False, name="wbsm",
     )

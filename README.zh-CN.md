@@ -6,6 +6,10 @@
 
 手工替换 EXE 前，可在「设置 → 下次仅启动 WBSM」启用维护模式。下次打开时会跳过任务自启、启动时重启、定时、保活、任务串联，以及 API/MCP 和 SSH/SFTP 自启。现有进程继续运行。点「恢复自动化」后按原配置继续后续调度。
 
+在 CMD 中运行 `wbsm.exe -m`，可让本次启动直接进入维护模式。
+
+从 v1.3.44 或更早版本迁移时，请先退出旧程序，下载新版 ZIP，并把 `wbsm.exe` 解压到原配置目录。运行 `wbsm.exe -m` 可先检查任务列表。已有外置 API 脚本的用户可在「设置」恢复内置 MCP/API 脚本，再重启 API。后续版本可通过应用内更新。
+
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
@@ -60,7 +64,7 @@
 ## 快速开始
 
 1. 打开 [GitHub Releases](https://github.com/shellsec/wbsm/releases)，下载并解压 Windows ZIP。
-2. 运行 `WindowsBatchScriptManager.exe`。桌面 EXE 自带 Python 运行库。
+2. 运行 `wbsm.exe`。桌面 EXE 自带 Python 运行库。
 3. 点击「添加」选择脚本，再点击「启动」。Python、Node.js 等任务使用各自配置的解释器。
 
 升级时请保留原有的 `WindowsBatchScriptManager_scripts.json` 和其他配置文件。
@@ -182,7 +186,7 @@ WBSM 主界面检测到外网 IP 时，复制信息会带上 `outboundPublicIp`�
 
 启动本机 API 后，可点击「打开 API 页面」。桌面端「仅重启正在运行的任务」只确认一次，失败项显示在状态栏。HTTP 对应 `POST /restart-running`，MCP 对应 `restart_running`。已有旧版 API 脚本时，请在设置中恢复内置 MCP/API 脚本，再重启 API。
 
-在服务器上运行 `WindowsBatchScriptManager.exe`，点击「启动 API / MCP」时会自动把内置的 `WindowsBatchScriptManager_api_server.py` 释放到 EXE 所在目录。API 服务需要服务器上的 Python 和以下依赖。允许其他机器访问前，请设置专用密钥。
+在服务器上运行 `wbsm.exe`，点击「启动 API / MCP」时会自动把内置的 `WindowsBatchScriptManager_api_server.py` 释放到 EXE 所在目录。API 服务需要服务器上的 Python 和以下依赖。允许其他机器访问前，请设置专用密钥。
 
 在「设置 → 恢复内置 MCP/API 脚本」可以先备份现有脚本，再恢复内置版本。下次启动 API/MCP 时使用恢复后的脚本。
 

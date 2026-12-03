@@ -90,11 +90,11 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.44"
+    __version__ = "1.3.45"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
-MAIN_EXE = ROOT / "WindowsBatchScriptManager.exe"
+MAIN_EXE = ROOT / "wbsm.exe"
 MAIN_SCRIPT = ROOT / "main.py"
 API_KEY = os.environ.get("API_KEY", "change-me-in-production")
 # 是否关闭鉴权（默认开启鉴权；仅 --no-auth 时设为 True）
@@ -166,7 +166,7 @@ def _format_cli_error(err: str, cmd=None) -> str:
     hint = (
         "启动 CLI 需要提升权限（WinError 740）。"
         "API 不会以管理员方式拉起 GUI exe；请用 python 运行本脚本，并确保同目录有 main.py。"
-        "若 WindowsBatchScriptManager.exe 被设为「以管理员身份运行」，请取消该兼容性设置。"
+        "若 wbsm.exe 被设为「以管理员身份运行」，请取消该兼容性设置。"
     )
     if cmd:
         hint += " 命令: %s。" % " ".join(str(x) for x in cmd)

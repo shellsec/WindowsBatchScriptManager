@@ -29,10 +29,10 @@ if errorlevel 1 goto :failed
 
 echo [3/3] Done.
 if "%WBSM_ONEFILE%"=="1" (
-    echo Output: %BUILD_OUTPUT%\WindowsBatchScriptManager.exe
+    echo Output: %BUILD_OUTPUT%\wbsm.exe
 ) else (
-    echo Output: %BUILD_OUTPUT%\WindowsBatchScriptManager\WindowsBatchScriptManager.exe
-    echo Distribute the entire WindowsBatchScriptManager folder, including _internal.
+    echo Output: %BUILD_OUTPUT%\wbsm\wbsm.exe
+    echo Distribute the entire wbsm folder, including _internal.
 )
 exit /b 0
 

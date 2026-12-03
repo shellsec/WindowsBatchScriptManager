@@ -18,7 +18,7 @@
 
 默认构建为单文件 EXE，运行库和语言资源都封装在 EXE 里，启动时解包到临时目录。构建使用独立的 `.venv-build` 环境，关闭 UPX，构建机需安装 Python 3.10（含 tkinter）和 Python Launcher。
 
-运行 `build_exe.bat` 后，启动 `dist/release-时间戳/WindowsBatchScriptManager.exe`。每次写入新发布目录，避免覆盖旧程序旁的用户配置。已有配置文件可复制到新 EXE 同目录。
+运行 `build_exe.bat` 后，启动 `dist/release-时间戳/wbsm.exe`。每次写入新发布目录，避免覆盖旧程序旁的用户配置。已有配置文件可复制到新 EXE 同目录。
 
 如需目录版，可运行 `build_exe.bat onedir`，或在直接使用 spec 前设置 `WBSM_ONEFILE=0`。目录版分发时需保留 EXE 旁的 `_internal` 目录。
 
@@ -53,8 +53,8 @@ pyinstaller --name="WindowsBatchScriptManager" --onefile --windowed --hidden-imp
 
 ## 打包后的文件位置
 
-- **单文件模式**：`dist/WindowsBatchScriptManager.exe`
-- **单目录模式**：`dist/WindowsBatchScriptManager/` 目录
+- **单文件模式**：`dist/wbsm.exe`
+- **单目录模式**：`dist/wbsm/` 目录
 
 ## 重要说明
 
@@ -63,7 +63,7 @@ pyinstaller --name="WindowsBatchScriptManager" --onefile --windowed --hidden-imp
 打包后的 exe 会在**同目录**下创建配置文件和 `logs/` 目录：
 ```
 dist/
-  ├── WindowsBatchScriptManager.exe
+  ├── wbsm.exe
   ├── WindowsBatchScriptManager_scripts.json  (首次运行后自动创建)
   ├── execution_history.json  (首次记录历史后自动创建)
   ├── notification_config.json (首次配置通知后自动创建)

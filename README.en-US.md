@@ -6,6 +6,10 @@
 
 Before replacing the EXE manually, choose **Settings → Start only WBSM next time**. Maintenance mode skips task and service auto-start, startup restarts, schedules, keep-alive and task chains. Existing processes keep running. Select **Resume automation** to resume future scheduling with the saved settings.
 
+Run `wbsm.exe -m` from CMD to enter maintenance mode for the current launch.
+
+To migrate from v1.3.44 or earlier, exit the old app and extract `wbsm.exe` from the new ZIP into your existing configuration folder. Run `wbsm.exe -m` to inspect your task list. If you already use the extracted API script, restore the bundled MCP/API script in Settings, then restart the API. Use the in-app updater for subsequent versions.
+
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
@@ -60,7 +64,7 @@ Task management, SSH maintenance and the optional task MCP are separate entry po
 ## Quick start
 
 1. Open [GitHub Releases](https://github.com/shellsec/wbsm/releases) and extract the Windows ZIP.
-2. Run `WindowsBatchScriptManager.exe`. The desktop EXE includes its Python runtime.
+2. Run `wbsm.exe`. The desktop EXE includes its Python runtime.
 3. Select **Add**, choose a script, then select **Start**. Python, Node.js, and other tasks use their configured interpreters.
 
 When upgrading, keep your existing `WindowsBatchScriptManager_scripts.json` and other configuration files.
@@ -182,7 +186,7 @@ Open the API page, enter your API key in **Host Diagnostics**, and select **Refr
 
 Use **Open API Page** after starting the local API. **Restart Running Tasks Only** confirms once in the desktop app and reports failures in the status bar. The same operation is available via HTTP `POST /restart-running` and the MCP `restart_running` tool. To use these endpoints with an older API script on disk, restore the bundled API/MCP script in Settings, then restart the API.
 
-Run `WindowsBatchScriptManager.exe` on the server and click **Start API / MCP**. WBSM extracts its bundled `WindowsBatchScriptManager_api_server.py` beside the EXE on first use. The API server needs Python and the packages below. Choose a private API key before making the service reachable from another machine.
+Run `wbsm.exe` on the server and click **Start API / MCP**. WBSM extracts its bundled `WindowsBatchScriptManager_api_server.py` beside the EXE on first use. The API server needs Python and the packages below. Choose a private API key before making the service reachable from another machine.
 
 Use **Settings → Restore bundled MCP/API script** to back up the existing script and restore the bundled copy. API/MCP uses the restored script the next time it starts.
 
