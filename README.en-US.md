@@ -8,8 +8,6 @@ Before replacing the EXE manually, choose **Settings → Start only WBSM next ti
 
 Run `wbsm.exe -m` from CMD to enter maintenance mode for the current launch.
 
-To migrate from v1.3.44 or earlier, exit the old app and extract `wbsm.exe` from the new ZIP into your existing configuration folder. Run `wbsm.exe -m` to inspect your task list. If you already use the extracted API script, restore the bundled MCP/API script in Settings, then restart the API. Use the in-app updater for subsequent versions.
-
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
@@ -69,7 +67,7 @@ Task management, SSH maintenance and the optional task MCP are separate entry po
 
 When upgrading, keep your existing `WindowsBatchScriptManager_scripts.json` and other configuration files.
 
-Starting with v1.3.7, use **Check for Updates** beside **Task tools** to check GitHub manually. After confirmation, the Windows single-file EXE downloads and verifies the ZIP, replaces itself, and restarts. The update restart skips tasks configured to launch at startup. Update the standalone API script separately when needed.
+Use **Check for Updates** to check for a new release. After confirmation, the Windows single-file EXE downloads and verifies the ZIP, replaces itself, and restarts. Tasks configured to start with WBSM are skipped during the update restart.
 
 ## What you can do
 
@@ -87,7 +85,7 @@ Starting with v1.3.7, use **Check for Updates** beside **Task tools** to check G
 Schedules, queues, and follow-up tasks run while the desktop app is open. [Task management guide](docs/TASK_MANAGEMENT.md)
 
 ## C: drive cleanup
-Starting with v1.3.9, **Clean up C: drive** removes recognized `.tmp` / `.temp` files without an age limit, thumbnail caches, supported browser and shader caches, inactive task logs, and crash dumps. Results appear in the lower log pane. Protected application/task paths and running browser caches are skipped; the Recycle Bin is kept.
+**Clean up C: drive** removes recognized `.tmp` / `.temp` files without an age limit, thumbnail caches, supported browser and shader caches, inactive task logs, and crash dumps. Results appear in the lower log pane. Protected application/task paths and running browser caches are skipped; the Recycle Bin is kept.
 
 **Disk cleanup preview** lists recognized cache locations on local fixed drives for the current user, rather than scanning arbitrary folders. Items are unchecked by default. Optional entries include Prefetch, individual system restore points, and disabling hibernation. Review the deletion impact before confirming. Right-click an entry to show its file/folder or copy its path; these actions are unavailable for restore points. Hibernation requires administrator permissions and also disables Fast Startup. If Windows leaves `hiberfil.sys` behind, the app reports the failure without counting the space as reclaimed; it does not forcibly delete the file.
 
@@ -201,7 +199,7 @@ python WindowsBatchScriptManager_api_server.py --host 0.0.0.0 --port 8765 --api-
 
 API/MCP starts with **Access scope → Local only**, at `http://127.0.0.1:8765/mcp`. For remote access, select **Other machines**, restart the API, and copy the MCP URL. Use the `X-API-Key` header for HTTP requests. An API process left running during an upgrade needs a restart to apply the scope. [API and MCP reference](docs/USER_GUIDE.en-US.md#remote-api-and-mcp)
 
-Starting with v1.3.13, WBSM provides read-only `get_task_logs` and `get_task_result` MCP tools. Update both the API script and manager source/EXE before using them. [Task diagnostics and limitations](docs/MCP_TASK_DIAGNOSTICS.md)
+MCP provides read-only tools `get_task_logs` and `get_task_result`. [Task diagnostics and limitations](docs/MCP_TASK_DIAGNOSTICS.md)
 
 ## Documentation
 

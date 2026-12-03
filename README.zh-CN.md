@@ -8,8 +8,6 @@
 
 在 CMD 中运行 `wbsm.exe -m`，可让本次启动直接进入维护模式。
 
-从 v1.3.44 或更早版本迁移时，请先退出旧程序，下载新版 ZIP，并把 `wbsm.exe` 解压到原配置目录。运行 `wbsm.exe -m` 可先检查任务列表。已有外置 API 脚本的用户可在「设置」恢复内置 MCP/API 脚本，再重启 API。后续版本可通过应用内更新。
-
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
@@ -69,7 +67,7 @@
 
 升级时请保留原有的 `WindowsBatchScriptManager_scripts.json` 和其他配置文件。
 
-从 v1.3.7 起，可通过顶部「任务增强」右侧的「检查程序更新」手动检查 GitHub 新版。确认后，Windows 单文件版会下载并校验发行包，替换 EXE 后重启。简体和繁体中文界面按顺序尝试 gh-proxy.com、ghfast.top、gh.monlor.com 和 gh.acmsz.top 下载 ZIP，失败时回到 GitHub 直连。校验文件始终从 GitHub 获取。更新重启会跳过「启动本工具时自动启动」的任务。独立 API 脚本可按需单独更新。
+通过顶部「检查程序更新」检查新版本。确认后，Windows 单文件版会下载并校验发行包，替换 EXE 后重启。更新重启会跳过配置为随 WBSM 启动的任务。
 
 ## 核心功能
 
@@ -87,7 +85,7 @@
 定时、队列和后续任务由运行中的桌面程序管理。[任务管理指南](docs/TASK_MANAGEMENT.md)
 
 ## 一键清理 C 盘
-从 v1.3.9 起，「一键清理 C 盘」清理识别出的 `.tmp` / `.temp` 临时文件，不设文件年龄限制，同时清理缩略图、支持的浏览器和着色器缓存、非运行任务日志及崩溃转储。结果显示在下方日志。受保护的程序和任务路径、正在运行的浏览器缓存会跳过，回收站保留。
+「一键清理 C 盘」清理识别出的 `.tmp` / `.temp` 临时文件，不设文件年龄限制，同时清理缩略图、支持的浏览器和着色器缓存、非运行任务日志及崩溃转储。结果显示在下方日志。受保护的程序和任务路径、正在运行的浏览器缓存会跳过，回收站保留。
 
 「磁盘清理预览」列出本地固定磁盘上当前用户的已知缓存位置，不遍历任意目录，默认不勾选。Prefetch、单独的系统还原点和关闭休眠作为可选项目，确认前请查看删除影响。右键可定位文件或目录、复制路径；还原点不支持这些操作。关闭休眠需要管理员权限，也会关闭快速启动。若 Windows 仍保留 `hiberfil.sys`，程序会报错且不计入释放空间，不强制删除该文件。
 
@@ -201,7 +199,7 @@ python WindowsBatchScriptManager_api_server.py --host 0.0.0.0 --port 8765 --api-
 
 API/MCP 的「访问范围」默认是「仅本机」，地址为 `http://127.0.0.1:8765/mcp`。需要远程接入时，切换到「允许其他机器访问」并重启 API，再复制 MCP 地址。HTTP 请求使用 `X-API-Key`。如已有 API 进程在运行，升级后也需重启 API 才会应用访问范围。[API 与 MCP 参考](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
 
-v1.3.13 新增只读 MCP 工具 `get_task_logs`（日志查询）和 `get_task_result`（执行记录查询），使用前需同时更新 API 脚本和主程序源码/EXE。[查询方式与限制](docs/MCP_TASK_DIAGNOSTICS.md)
+MCP 提供只读工具 `get_task_logs`（日志查询）和 `get_task_result`（执行记录查询）。[查询方式与限制](docs/MCP_TASK_DIAGNOSTICS.md)
 
 ## 文档
 
