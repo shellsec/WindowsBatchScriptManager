@@ -1,4 +1,4 @@
-# WindowsBatchScriptManager · 繁體中文
+# WBSM · 繁體中文
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
@@ -6,7 +6,7 @@
 
 要讓 Codex 或 Claude Code 遠端操作，Windows 可用 WBSM 一鍵啟用 SSH/SFTP。Linux 和 macOS 直接使用已有的 SSH/SFTP，預設連接埠為 22。[設定與使用情境](README.zh-CN.md#ai-远程运维)
 
-[下載 Windows 版](https://github.com/shellsec/WindowsBatchScriptManager/releases)
+[下載 Windows 版](https://github.com/shellsec/wbsm/releases)
 
 ## 企業使用情境與解決方式
 

@@ -5631,6 +5631,9 @@ class TailLogDialog(tk.Toplevel):
 class BatchManagerApp(TaskFeatureMixin):
     def __init__(self, start_minimized_cli: bool = False):
         self._start_minimized_cli = bool(start_minimized_cli)
+        self._maintenance_path = CONFIG_PATH.with_name("maintenance.json")
+        self._maintenance_state = self._read_maintenance_state()
+        self._maintenance_active = self._maintenance_state is not None
         self._app_config = {"start_minimized": False, "close_to_tray": False}
         self._load_app_config()
         self.root = tk.Tk()
@@ -6028,6 +6031,8 @@ class BatchManagerApp(TaskFeatureMixin):
         self._settings_menu.add_separator()
         self._settings_menu.add_command(label=self._lang.get("menu_schedule_resume" if self._schedule_paused else "menu_schedule_pause"), command=self._on_toggle_schedule_pause)
         self._schedule_pause_menu_index = int(self._settings_menu.index("end"))
+        self._settings_menu.add_command(label=self._maintenance_menu_label(), command=self._on_maintenance_action)
+        self._maintenance_menu_index = int(self._settings_menu.index("end"))
         self._settings_menu.add_separator()
         self._settings_menu.add_command(label=self._lang.get("menu_restore_bak", "从上次备份恢复配置"), command=self._on_restore_config_bak)
         self._settings_menu.add_command(label=self._lang.get("menu_global_hotkeys", "快捷键说明"), command=self._on_show_hotkeys)
@@ -6799,6 +6804,8 @@ class BatchManagerApp(TaskFeatureMixin):
                                 )
                             if getattr(self, "_schedule_pause_menu_index", None) is not None:
                                 self._settings_menu.entryconfig(self._schedule_pause_menu_index, label=self._lang.get("menu_schedule_resume" if self._schedule_paused else "menu_schedule_pause"))
+                            if getattr(self, "_maintenance_menu_index", None) is not None:
+                                self._settings_menu.entryconfig(self._maintenance_menu_index, label=self._maintenance_menu_label())
                         if getattr(self, "_refresh_menu", None):
                             for idx, sec in enumerate([2, 4, 8]):
                                 key = "refresh_interval_2s" if sec == 2 else ("refresh_interval_4s" if sec == 4 else "refresh_interval_8s")
@@ -7725,7 +7732,7 @@ class BatchManagerApp(TaskFeatureMixin):
             # 进程已结束
             # HTTP 请求类型（curl）执行完即退出，保活无意义，跳过保活逻辑
             is_http = (it.get("script_type") == "http_get") or ((it.get("path") or "").startswith("http://") or (it.get("path") or "").startswith("https://"))
-            if it.get("auto_restart") and not is_http:
+            if it.get("auto_restart") and not is_http and not self._maintenance_active:
                 # 崩溃计数：记录最近1分钟内的重启次数
                 now_ts = time.time()
                 restart_history = it.get("_restart_history", [])
@@ -8477,7 +8484,7 @@ class BatchManagerApp(TaskFeatureMixin):
         """检查所有启用了定时任务的项，如果到时间则启动。"""
         now = datetime.now()
         _debug_lines = [f"=== _check_schedules: paused={self._schedule_paused}, refresh_paused={self._refresh_paused}, now={now.strftime('%H:%M:%S')} ==="]
-        if self._schedule_paused:
+        if self._schedule_paused or self._maintenance_active:
             _debug_lines.append("  [ABORT] schedule_paused=True")
             self._write_schedule_debug(_debug_lines, now)
             return
@@ -8964,12 +8971,56 @@ class BatchManagerApp(TaskFeatureMixin):
             self._settings_menu.entryconfig(self._schedule_pause_menu_index, label=self._lang["menu_schedule_resume"] if self._schedule_paused else self._lang["menu_schedule_pause"])
         self.status_var.set(self._lang["status_schedule_paused"] if self._schedule_paused else self._lang["status_schedule_resumed"])
 
+    def _read_maintenance_state(self):
+        try:
+            value = json.loads(self._maintenance_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            return "active"
+        return "pending" if isinstance(value, dict) and value.get("state") == "pending" else "active"
+
+    def _maintenance_menu_label(self):
+        if self._maintenance_active:
+            return self._task_text("恢复自动化", "Resume automation")
+        if self._maintenance_state == "pending":
+            return self._task_text("取消下次仅启动 WBSM", "Cancel maintenance on next launch")
+        return self._task_text("下次仅启动 WBSM", "Start only WBSM next time")
+
+    def _on_maintenance_action(self):
+        try:
+            if self._maintenance_state is None:
+                if not _atomic_write_json(self._maintenance_path, {"state": "pending"}):
+                    raise OSError(self._task_text("无法保存维护模式状态。", "Could not save maintenance mode."))
+                self._maintenance_state = "pending"
+                message = self._task_text(
+                    "下次打开 WBSM 将进入维护模式。当前运行中的任务会继续运行。",
+                    "WBSM will enter maintenance mode on its next launch. Running tasks will continue.")
+            else:
+                was_active = self._maintenance_active
+                if was_active:
+                    self._refresh_status(and_set_status=False)
+                    self._init_schedule_last_run()
+                self._maintenance_path.unlink(missing_ok=True)
+                self._maintenance_state = None
+                self._maintenance_active = False
+                message = (self._task_text("已恢复后续自动化。", "Automation resumed for future runs.") if was_active
+                           else self._task_text("已取消下次维护启动。", "Maintenance launch canceled."))
+        except OSError as error:
+            messagebox.showerror("WBSM", str(error), parent=self.root)
+            return
+        self._settings_menu.entryconfig(self._maintenance_menu_index, label=self._maintenance_menu_label())
+        self.root.title(self._format_window_title())
+        self.status_var.set(message)
+
     def _format_window_title(self) -> str:
-        title = f"{self._lang['window_title']}  v{__version__}"
+        title = f"WBSM v{__version__}"
+        if getattr(self, "_maintenance_active", False):
+            title += " | " + self._task_text("维护模式", "Maintenance mode")
         if sys.platform == "win32":
             if getattr(self, "_remote_access_active", False):
-                title += "  |  " + self._task_text("远程运维已开启", "Remote access enabled")
-            title += f"  |  {Path(get_app_path()).parent}"
+                title += " | " + self._task_text("远程运维已开启", "Remote access enabled")
+            title += f" | {Path(get_app_path()).parent}"
         return title
 
     def _refresh_remote_access_title(self, start_if_configured=False):
@@ -10503,7 +10554,7 @@ class BatchManagerApp(TaskFeatureMixin):
 
     def _on_home(self):
         """在浏览器打开项目首页（GitHub）。"""
-        url = "https://github.com/shellsec/WindowsBatchScriptManager"
+        url = f"https://github.com/{program_update.REPO}"
         webbrowser.open(url)
         self.status_var.set(self._lang.get("msg_opened_url", "已打开 %s") % url)
 
@@ -11449,7 +11500,7 @@ class BatchManagerApp(TaskFeatureMixin):
                 continue
             if record.get("owned") is True:
                 item["_startup_owned_process"] = process
-            if restarted or item.get("restart_on_app_start"):
+            if restarted or self._maintenance_active or item.get("restart_on_app_start"):
                 item.update(pid=process.pid, pid_set_at=created)
                 if record.get("log"):
                     item["_log_path"] = record["log"]
@@ -11525,17 +11576,21 @@ class BatchManagerApp(TaskFeatureMixin):
 
     def run(self):
         self._init_task_features()
+        if self._maintenance_state == "pending":
+            if _atomic_write_json(self._maintenance_path, {"state": "active"}):
+                self._maintenance_state = "active"
         if sys.platform == "win32":
-            self._refresh_remote_access_title(start_if_configured=True)
+            self._refresh_remote_access_title(start_if_configured=not self._maintenance_active)
         restarted = self._restore_restarted_tasks()
         if self._should_start_minimized():
             self.root.after(400, self._minimize_main_window)
         self.root.after(0, self._start_ip_load_threads)  # 主循环启动后立即调度，再启动 IP 加载线程
         self._launch_on_start_retry_scheduled = False  # 用于第二轮自动启动重试（仅一次）
-        self.root.after(400, self._restart_on_start_items)
-        if not restarted:
-            self.root.after(400, self._do_launch_on_start_items)
-        self.root.after(1500, self._do_launch_api_on_start)  # 自动启动 API（若已勾选）
+        if not self._maintenance_active:
+            self.root.after(400, self._restart_on_start_items)
+            if not restarted:
+                self.root.after(400, self._do_launch_on_start_items)
+            self.root.after(1500, self._do_launch_api_on_start)
         self.root.after(600, self._update_api_status_label)
         if self._update_executable() is not None:
             self.root.after(1500, self._poll_api_update_request)

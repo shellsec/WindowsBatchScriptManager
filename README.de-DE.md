@@ -1,4 +1,4 @@
-# WindowsBatchScriptManager · Deutsch
+# WBSM · Deutsch
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
@@ -6,7 +6,7 @@ Verwaltet Batchdateien, Python-, Node.js- und PowerShell-Skripte unter Windows m
 
 Für KI-gestützten Fernzugriff mit Codex oder Claude Code aktivieren Sie SSH/SFTP unter Windows in WBSM. Linux und macOS nutzen den vorhandenen SSH-Dienst, standardmäßig über Port 22. [Einrichtung und Beispiele](README.en-US.md#ai-remote-access)
 
-[Für Windows herunterladen](https://github.com/shellsec/WindowsBatchScriptManager/releases)
+[Für Windows herunterladen](https://github.com/shellsec/wbsm/releases)
 
 ## Unternehmensszenarien und Lösungen
 

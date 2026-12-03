@@ -1,15 +1,17 @@
-# WindowsBatchScriptManager
+# WBSM
 
-Manage batch, Python, Node.js, and PowerShell tasks from a Windows desktop app. Schedule jobs, queue runs, and control tasks remotely through HTTP or MCP.
+**WBSM** stands for **Windows Batch Script Manager**. It manages batch, Python, Node.js, PowerShell, and EXE tasks on Windows, with scheduling, queues, process supervision, and remote operation through HTTP API or MCP.
 
 **Give Codex or Claude Code access to a Windows target.** Enable Remote Access in WBSM and copy the connection details so your AI coding agent can run PowerShell over SSH and transfer files over SFTP.
 
+Before replacing the EXE manually, choose **Settings → Start only WBSM next time**. Maintenance mode skips task and service auto-start, startup restarts, schedules, keep-alive and task chains. Existing processes keep running. Select **Resume automation** to resume future scheduling with the saved settings.
+
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/shellsec/WindowsBatchScriptManager)](https://github.com/shellsec/WindowsBatchScriptManager/releases/latest)
+[![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
-[Download for Windows](https://github.com/shellsec/WindowsBatchScriptManager/releases) · [User guide](docs/USER_GUIDE.en-US.md) · [AI remote access](#ai-remote-access) · [API and MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp)
+[Download for Windows](https://github.com/shellsec/wbsm/releases) · [User guide](docs/USER_GUIDE.en-US.md) · [AI remote access](#ai-remote-access) · [API and MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp)
 
 ## Support the project
 
@@ -50,7 +52,7 @@ Task management, SSH maintenance and the optional task MCP are separate entry po
 
 ## Quick start
 
-1. Open [GitHub Releases](https://github.com/shellsec/WindowsBatchScriptManager/releases) and extract the Windows ZIP.
+1. Open [GitHub Releases](https://github.com/shellsec/wbsm/releases) and extract the Windows ZIP.
 2. Run `WindowsBatchScriptManager.exe`. The desktop EXE includes its Python runtime.
 3. Select **Add**, choose a script, then select **Start**. Python, Node.js, and other tasks use their configured interpreters.
 

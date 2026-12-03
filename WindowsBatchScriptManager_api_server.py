@@ -90,7 +90,7 @@ from pathlib import Path
 try:
     from version import __version__
 except ImportError:
-    __version__ = "1.3.42"
+    __version__ = "1.3.43"
 
 ROOT = Path(__file__).resolve().parent
 # 主程序：有 main.py 时用当前 Python 跑 CLI，避免拉起需 UAC 的 GUI exe（WinError 740）
@@ -266,10 +266,10 @@ def get_machine_hostname() -> str:
 
 
 def source_info():
-    release = f"https://github.com/shellsec/WindowsBatchScriptManager/releases/tag/v{__version__}"
+    release = f"https://github.com/shellsec/wbsm/releases/tag/v{__version__}"
     return {
         'license': 'AGPL-3.0-only', 'version': __version__,
-        'source': f"https://github.com/shellsec/WindowsBatchScriptManager/releases/download/v{__version__}/WindowsBatchScriptManager-{__version__}-source.zip",
+        'source': f"https://github.com/shellsec/wbsm/releases/download/v{__version__}/WindowsBatchScriptManager-{__version__}-source.zip",
         'release': release,
         'notice': 'Modified network deployments must provide their actual corresponding source, not just this upstream link.',
     }

@@ -12,12 +12,10 @@ import subprocess
 import tempfile
 import time
 from urllib.parse import urlsplit
-from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile
 
-REPO = "shellsec/WBSM"
-LEGACY_REPO = "shellsec/WindowsBatchScriptManager"
+REPO = "shellsec/wbsm"
 RELEASES = f"https://github.com/{REPO}/releases"
 EXE_NAME = "WindowsBatchScriptManager.exe"
 MAX_PACKAGE_BYTES = 64 * 1024 * 1024
@@ -111,14 +109,8 @@ def take_update_request(executable, current):
 
 
 def release_metadata(resource):
-    for repo in (REPO, LEGACY_REPO):
-        try:
-            with _open(f"https://api.github.com/repos/{repo}/releases/{resource}") as response:
-                return json.loads(response.read(1024 * 1024 + 1))
-        except HTTPError as error:
-            if error.code != 404 or repo == LEGACY_REPO:
-                raise
-            error.close()
+    with _open(f"https://api.github.com/repos/{REPO}/releases/{resource}") as response:
+        return json.loads(response.read(1024 * 1024 + 1))
 
 
 def official_asset_url(asset, tag, name):
@@ -126,7 +118,7 @@ def official_asset_url(asset, tag, name):
     if not isinstance(url, str) or not url.startswith("https://github.com/"):
         return ""
     repo, separator, suffix = url.removeprefix("https://github.com/").partition("/releases/download/")
-    if separator and repo.casefold() in {REPO.casefold(), LEGACY_REPO.casefold()} and suffix == f"{tag}/{name}":
+    if separator and repo.casefold() == REPO.casefold() and suffix == f"{tag}/{name}":
         return url
     return ""
 

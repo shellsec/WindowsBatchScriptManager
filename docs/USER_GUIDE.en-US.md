@@ -71,7 +71,7 @@ Subfolders `linuxBatchScriptManager/` / `macBatchScriptManager/` ship **platform
 - **Grouping/Tags**: Can set "Group/Tag" when editing (e.g., Project A, Monitor, API, etc.), table displays group column; can "Filter by Group" above table for quick filtering
 - **Keyword Search & Locate**: Enter a keyword in the filter row, click "Locate" (or press Enter) to jump to the first matching row (ID/name/group/path/work dir); "Next" finds the next match
 - **IP Address Display**: Filter row shows local IP (click to copy); third row shows public IP to the right of "Stop All Batch Scripts Outside Manager" (click to copy); local and public IP are both loaded asynchronously after main loop starts (non-blocking startup); public IP checks network reachability first and shows "Unable to get IP" when offline; filter row supports horizontal scrolling when content is too wide
-- **Home**: Menu "Home" opens the project GitHub page (https://github.com/shellsec/WindowsBatchScriptManager) in browser
+- **Home**: Menu "Home" opens the project GitHub page (https://github.com/shellsec/wbsm) in browser
 - **Export/Import Config**: Toolbar "Export Config" / "Import Config" (merge or replace); saves auto-write `.bak`; Settings → "Restore config from last backup"
 - **Scheduled Tasks**: Daily/hourly/minutely/weekly/monthly/every-N-hours/quarterly/yearly/once/weekday; toolbar **Schedules** overview shows next run times
 - **Execution History**: Records start/stop, runtime, exit code; date filter + CSV export; statistics via "Execution History"

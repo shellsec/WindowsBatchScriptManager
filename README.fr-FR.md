@@ -1,4 +1,4 @@
-# WindowsBatchScriptManager · Français
+# WBSM · Français
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
@@ -6,7 +6,7 @@ Gérez les scripts batch, Python, Node.js et PowerShell sous Windows avec la pla
 
 Pour utiliser Codex ou Claude Code à distance, activez SSH/SFTP dans WBSM sous Windows. Sous Linux et macOS, utilisez le service SSH existant sur le port 22 par défaut. [Configuration et exemples](README.en-US.md#ai-remote-access)
 
-[Télécharger pour Windows](https://github.com/shellsec/WindowsBatchScriptManager/releases)
+[Télécharger pour Windows](https://github.com/shellsec/wbsm/releases)
 
 ## Usages en entreprise et solutions
 

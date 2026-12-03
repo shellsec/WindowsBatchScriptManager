@@ -15,4 +15,4 @@ Third-party components retain their own licenses. See THIRD_PARTY_NOTICES.md
 and third_party_licenses/. OpenSSH is a separate, unmodified installer.
 
 Corresponding source, build instructions and release notices:
-https://github.com/shellsec/WindowsBatchScriptManager/releases/tag/v1.3.13
+https://github.com/shellsec/wbsm/releases/tag/v1.3.13

@@ -1,15 +1,17 @@
-# WindowsBatchScriptManager
+# WBSM
 
-用一个 Windows 桌面工具管理批处理、Python、Node.js 和 PowerShell 脚本。支持定时、队列，以及通过 HTTP API 或 MCP 远程操作任务。
+**WBSM** 是 **Windows Batch Script Manager** 的缩写，是一款 Windows 脚本管理与 AI 远程运维工具。支持管理批处理、Python、Node.js、PowerShell 和 EXE 任务，并提供定时调度、队列、进程守护及 HTTP API / MCP。
 
 **让 Codex、Claude Code 直接操作 Windows 目标机。** 在 WBSM 中启用远程运维并复制接入信息，AI 就能通过 SSH 执行 PowerShell，通过 SFTP 上传和下载文件。
 
+手工替换 EXE 前，可在「设置 → 下次仅启动 WBSM」启用维护模式。下次打开时会跳过任务自启、启动时重启、定时、保活、任务串联，以及 API/MCP 和 SSH/SFTP 自启。现有进程继续运行。点「恢复自动化」后按原配置继续后续调度。
+
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/shellsec/WindowsBatchScriptManager)](https://github.com/shellsec/WindowsBatchScriptManager/releases/latest)
+[![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
-[下载 Windows 版](https://github.com/shellsec/WindowsBatchScriptManager/releases) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [AI 远程运维](#ai-远程运维) · [API 与 MCP](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
+[下载 Windows 版](https://github.com/shellsec/wbsm/releases) · [使用手册](docs/USER_GUIDE.zh-CN.md) · [AI 远程运维](#ai-远程运维) · [API 与 MCP](docs/USER_GUIDE.zh-CN.md#远程-api-与-mcp)
 
 ## 支持项目
 
@@ -50,7 +52,7 @@
 
 ## 快速开始
 
-1. 打开 [GitHub Releases](https://github.com/shellsec/WindowsBatchScriptManager/releases)，下载并解压 Windows ZIP。
+1. 打开 [GitHub Releases](https://github.com/shellsec/wbsm/releases)，下载并解压 Windows ZIP。
 2. 运行 `WindowsBatchScriptManager.exe`。桌面 EXE 自带 Python 运行库。
 3. 点击「添加」选择脚本，再点击「启动」。Python、Node.js 等任务使用各自配置的解释器。
 

@@ -1,4 +1,4 @@
-# WindowsBatchScriptManager · Español
+# WBSM · Español
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
@@ -6,7 +6,7 @@ Gestiona scripts por lotes, Python, Node.js y PowerShell en Windows con programa
 
 Para acceder con Codex o Claude Code, activa SSH/SFTP desde WBSM en Windows. En Linux y macOS, utiliza el servicio SSH existente, con el puerto 22 por defecto. [Configuración y ejemplos](README.en-US.md#ai-remote-access)
 
-[Descargar para Windows](https://github.com/shellsec/WindowsBatchScriptManager/releases)
+[Descargar para Windows](https://github.com/shellsec/wbsm/releases)
 
 ## Casos de uso empresariales y soluciones
 

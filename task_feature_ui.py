@@ -396,6 +396,8 @@ class TaskFeatureMixin:
                 self._record_execution_stop(ident,rc,time.time()-run['start'])
                 success=rc in parse_codes(item.get('success_exit_codes',[0]))
                 item['_last_result']=self._task_text('成功', 'Success') if success else self._task_text('失败', 'Failed')
+                if getattr(self, "_maintenance_active", False):
+                    continue
                 is_http=item.get('script_type')=='http_get' or item.get('path','').startswith(('http://','https://'))
                 retry=bool(item.get('auto_restart')) and not is_http
                 if retry:
