@@ -80,6 +80,17 @@ def _browser_handoff(account):
         return {"status": "stopped", "playwrightVersion": record.get("version", browser_runtime.VERSION)}
     command = f"& {_literal(node)} --preserve-symlinks --preserve-symlinks-main " + " ".join(
         map(_literal, (probe, runtime, executable, "https://example.com")))
+    session = {}
+    try:
+        skill_path = Path(__file__).parent / "skills" / "wbsm-browser" / "SKILL.md"
+        if "WBSM_BROWSER_SESSION_V1" in probe.read_text(encoding="utf-8"):
+            session = {
+                "captureProtocolVersion": 1,
+                "powerShellSessionCommand": command.removesuffix(_literal("https://example.com")) + _literal("--session"),
+                "skill": skill_path.read_text(encoding="utf-8"),
+            }
+    except OSError:
+        pass
     return {
         "status": "ready", "playwrightVersion": record.get("version", browser_runtime.VERSION),
         "browserSource": record["browserSource"],
@@ -91,6 +102,7 @@ def _browser_handoff(account):
         "powerShellNamedProfileExample": command + " 'waf'",
         "profileDirectory": "WBSM-Browser-Profiles",
         "sftpDirectory": "WBSM-Screenshots",
+        **session,
     }
 
 
@@ -289,7 +301,8 @@ def _connection_handoff(connection, detected_public_ip=None):
             + (
                 "\n\n需要截图时，在远程 PowerShell 使用 browserEnvironment 的命令示例，"
                 "将示例网址替换为已获授权的目标。命令会返回 PNG 路径，再通过 SFTP 取回。"
-                "需要识别元素、点击或输入时，上传 Node.js 脚本，通过 nodeExecutable 启动，"
+                "若 browserEnvironment 包含 skill 和 powerShellSessionCommand，按内置指南操作同一浏览器会话。"
+                "旧版需要识别元素、点击或输入时，可上传 Node.js 脚本，通过 nodeExecutable 启动，"
                 "使用 require(playwrightModule) 加载 Playwright，并把 launchOptions 传给 chromium.launch。"
                 "需要保留登录会话时使用命名 Profile 示例，同一个 Profile 一次只运行一个任务。"
                 "SSH 非交互会话使用无头模式，需要可见窗口时须在交互式 Windows 桌面会话内运行。"
@@ -379,7 +392,7 @@ def _pick_grant_directories(parent):
     return selected
 
 
-def show_remote_access(parent, get_public_ip=lambda: None):
+def show_remote_access(parent, get_public_ip=lambda: None, *, get_task_api=None):
     dialog = tk.Toplevel(parent)
     dialog.title("远程运维 / Remote Access")
     dialog.transient(parent)
@@ -622,6 +635,17 @@ def show_remote_access(parent, get_public_ip=lambda: None):
 
     def copy_connection_result(keys):
         handoff = _connection_handoff(connection, get_public_ip())
+        if get_task_api is not None:
+            handoff["taskApi"] = get_task_api()
+            handoff["aiInstructions"] += (
+                "\n\n仅在用户明确要求登记、启动或查询 WBSM 任务时使用 taskApi。"
+                "如果状态是 process-running，请通过 SSH 在目标机请求 targetLocalBaseUrl 的 /health 验证服务，"
+                "再根据 API 文档操作。目标机的 127.0.0.1 不能在开发机直接访问。"
+                "启用鉴权时使用操作者提供的 API Key，报告中省略密钥。"
+                "如果 API 停止、状态未知或健康检查失败，可以先在授权目录保存并试跑脚本。"
+                "请说明任务仍未登记，并提示操作者在主界面点「启动 API / MCP」或手工「添加」。"
+                "登记后核对任务 ID 和执行状态。只有明确要求定时时才配置调度。"
+            )
         if keys is not None:
             handoff["authorizedKeys"] = [
                 {"fingerprint": key["fingerprint"], "comment": key.get("comment") or ""}

@@ -127,6 +127,8 @@ Get-Item -Force -LiteralPath "$env:SystemDrive\hiberfil.sys"
 
 ### 浏览器自动化
 
+支持浏览器会话的运行环境会在「复制 AI 接入信息」中附上内置的 WBSM 浏览器 Skill 和 PowerShell 会话命令。AI 可通过同一个 SSH 会话读取页面、点击或填写控件、切换标签页并验证截图，最后通过 SFTP 取图。已有浏览器环境可用「修复或更新」启用会话命令。登录过期时，AI 可通过 SFTP 取回页面上的登录二维码，操作者扫码后再在同一浏览器会话里确认登录并继续。
+
 | 检查项 | 要求 |
 | --- | --- |
 | 安装预检 | 在线和离线安装都会先检测系统类型、版本和架构。当前运行包要求 x64 Windows 10 / Server 2016 或更新版本。低于门槛会在下载或解包前提示。 |
@@ -142,6 +144,8 @@ Get-Item -Force -LiteralPath "$env:SystemDrive\hiberfil.sys"
 在「远程运维」按需安装本机 Windows-MCP，再点「复制配置」交给同机 AI 客户端。它使用 stdio，需要可访问的交互桌面。「卸载 Windows-MCP」清理 WBSM 安装的组件。若已在 AI 客户端添加配置，请在客户端删除对应条目。
 
 ## 远程 API 与 MCP
+
+「复制 AI 接入信息」会附上任务 API 进程状态，以及可读取的访问范围、端口和鉴权要求。API Key 需另行提供。仅本机监听时，通过 SSH 在 Windows 目标机发起请求。API 已停止时，可以在主界面启动 API 或手动添加任务。
 
 1. 在主界面 **API / MCP** 区域点击 **启动 API / MCP**。首次启动会释放内置脚本。服务需要系统 Python、FastAPI 和 Uvicorn。
 2. 「访问范围」默认是「仅本机」，MCP 地址为 `http://127.0.0.1:8765/mcp`。可点「复制 MCP 地址」或「打开 API 页面」。

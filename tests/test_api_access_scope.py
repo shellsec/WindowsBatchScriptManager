@@ -30,3 +30,27 @@ class ApiAccessScopeTests(unittest.TestCase):
             main, "read_api_server_launch_settings", return_value={"port": 8765}
         ):
             self.assertEqual(app._mcp_url([123]), "http://127.0.0.1:8765/mcp")
+
+    def test_task_api_handoff_uses_running_arguments_and_omits_credentials(self):
+        app = object.__new__(main.BatchManagerApp)
+        with patch.object(app, "_get_api_server_pids_for_ui", return_value=[123]), patch.object(
+            main, "get_api_server_script_path", return_value="api.py"
+        ), patch.object(main, "read_api_server_launch_settings", return_value={
+            "port": 8765, "auth_enabled": True, "api_key": "file-key",
+        }), patch.object(main.psutil, "Process") as process:
+            process.return_value.cmdline.return_value = [
+                "python", "api.py", "--host=127.0.0.1", "--port", "8877", "--api-key", "process-key",
+            ]
+            self.assertEqual(app._api_connection_handoff(), {
+                "status": "process-running", "accessScope": "local", "port": 8877,
+                "targetLocalBaseUrl": "http://127.0.0.1:8877",
+                "targetLocalMcpUrl": "http://127.0.0.1:8877/mcp",
+                "authEnabled": True, "authHeader": "X-API-Key",
+            })
+
+    def test_task_api_handoff_distinguishes_stopped_from_ambiguous(self):
+        app = object.__new__(main.BatchManagerApp)
+        with patch.object(app, "_get_api_server_pids_for_ui", return_value=[]):
+            self.assertEqual(app._api_connection_handoff(), {"status": "stopped"})
+        with patch.object(app, "_get_api_server_pids_for_ui", return_value=[123, 456]):
+            self.assertEqual(app._api_connection_handoff(), {"status": "unknown"})

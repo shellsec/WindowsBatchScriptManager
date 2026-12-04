@@ -6600,6 +6600,46 @@ class BatchManagerApp(TaskFeatureMixin):
                     return arg.partition("=")[2]
         return None
 
+    def _api_connection_handoff(self):
+        """Describe this installation's API without copying its credentials."""
+        pids = self._get_api_server_pids_for_ui()
+        if not pids:
+            return {"status": "stopped" if HAS_PSUTIL else "unknown"}
+        script = get_api_server_script_path()
+        if not HAS_PSUTIL or len(pids) != 1 or not script:
+            return {"status": "unknown"}
+        settings = read_api_server_launch_settings(script)
+        try:
+            args = psutil.Process(pids[0]).cmdline()
+        except psutil.Error:
+            return {"status": "unknown"}
+
+        def option(name, default):
+            for index, arg in enumerate(args):
+                if arg == name and index + 1 < len(args):
+                    return args[index + 1]
+                if arg.startswith(name + "="):
+                    return arg.partition("=")[2]
+            return default
+
+        host = option("--host", None)
+        try:
+            port = int(option("--port", settings["port"]))
+        except ValueError:
+            return {"status": "unknown"}
+        if host not in ("127.0.0.1", "0.0.0.0") or not 1 <= port <= 65535:
+            return {"status": "unknown"}
+        address = f"http://127.0.0.1:{port}"
+        return {
+            "status": "process-running",
+            "accessScope": "local" if host == "127.0.0.1" else "network",
+            "port": port,
+            "targetLocalBaseUrl": address,
+            "targetLocalMcpUrl": address + "/mcp",
+            "authEnabled": settings["auth_enabled"] and "--no-auth" not in args,
+            "authHeader": _API_AUTH_HEADER,
+        }
+
     def _current_lan_ip(self) -> str:
         try:
             t = (self.ip_label.cget("text") or "").strip()

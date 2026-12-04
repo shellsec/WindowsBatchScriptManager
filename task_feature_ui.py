@@ -83,7 +83,13 @@ class TaskFeatureMixin:
             if sys.platform == 'win32':
                 from remote_access import show_remote_access
 
-                menubar.add_command(label=remote_label, command=lambda: show_remote_access(self.root, lambda: getattr(self, "_detected_public_ip", None)))
+                menubar.add_command(
+                    label=remote_label,
+                    command=lambda: show_remote_access(
+                        self.root, lambda: getattr(self, "_detected_public_ip", None),
+                        get_task_api=self._api_connection_handoff,
+                    ),
+                )
                 self._remote_access_menu_index = menubar.index('end')
             menubar.add_command(label=update_label, command=self._check_program_update)
             self._program_update_menu_index = menubar.index('end')

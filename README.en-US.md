@@ -127,6 +127,8 @@ In **Remote Access → Grant Directory Access**, select a folder or drive root a
 
 ### Browser automation
 
+With a session-capable runtime, **Copy AI Connection** includes the built-in WBSM browser Skill and a PowerShell session command. The AI can inspect pages, click or fill controls, switch tabs, and check screenshots over one SSH session, then retrieve artifacts over SFTP. Use **Repair or Update** to enable session mode on an existing installation. If sign-in expires, the AI can retrieve a visible QR code over SFTP and verify sign-in in the same browser session after the operator scans it.
+
 | Check | Requirement |
 | --- | --- |
 | Installation preflight | Online and offline installers check the Windows edition, version, and architecture before downloading or extracting. The runtime requires x64 Windows 10 / Server 2016 or later. |
@@ -142,6 +144,8 @@ In **Remote Access → Grant Directory Access**, select a folder or drive root a
 Install Windows-MCP on demand in **Remote Access**, then use **Copy Configuration** in an AI client on the same host. Windows-MCP uses stdio and requires an accessible interactive desktop session. **Uninstall Windows-MCP** removes the WBSM-managed components. If you added an entry to an AI client, remove that entry in the client.
 
 ## Remote API and MCP
+
+Copy AI Connection includes the task API process status, access scope, port, and authentication requirement when available. The API key is provided separately. For a local-only API, run requests from the Windows target over SSH. When the API is stopped, start it from the main window or add the task manually.
 
 1. Click **Start API / MCP** in the main window. WBSM extracts its bundled script on first use. The service requires Python, FastAPI, and Uvicorn.
 2. **Access scope** defaults to **Local only** at `http://127.0.0.1:8765/mcp`. Use **Copy MCP URL** or **Open API Page**.
