@@ -43,7 +43,7 @@ python WindowsBatchScriptManager_api_server.py --host 0.0.0.0 --port 8765 --api-
 
 ![Снимок экрана](docs/screenshots/ru-RU.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-С v1.3.13 действует AGPL-3.0-only. Коммерческое использование разрешено; распространение и изменённые сетевые службы требуют предоставления соответствующего исходного кода по условиям лицензии. Это не означает публикацию любых частных изменений на GitHub. [Лицензии и зависимости](THIRD_PARTY_NOTICES.md)
+[Лицензии и зависимости](THIRD_PARTY_NOTICES.md)

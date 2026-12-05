@@ -43,7 +43,7 @@ C 槽清理不設七天限制，清理已識別的 `.tmp` / `.temp`、縮圖、�
 
 ![執行畫面](docs/screenshots/zh-TW.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-自 v1.3.13 起採 AGPL-3.0-only，允許商用。再散布及修改版網路服務須依條款提供對應原始碼，不表示所有私人修改都必須公開至 GitHub。[授權與相依套件聲明](THIRD_PARTY_NOTICES.md)
+[授權與相依套件聲明](THIRD_PARTY_NOTICES.md)

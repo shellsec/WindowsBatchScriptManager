@@ -43,7 +43,7 @@ Le nettoyage de C: retire les fichiers `.tmp` / `.temp` identifiés sans limite 
 
 ![Capture d’écran](docs/screenshots/fr-FR.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-À partir de v1.3.13 : AGPL-3.0-only. L’usage commercial est autorisé ; redistribution et services réseau modifiés impliquent des obligations de fourniture du code source correspondant. Toute modification privée ne doit pas nécessairement être publiée sur GitHub. [Licence et dépendances](THIRD_PARTY_NOTICES.md)
+[Licence et dépendances](THIRD_PARTY_NOTICES.md)

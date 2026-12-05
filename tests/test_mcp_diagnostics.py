@@ -66,11 +66,11 @@ class MCPDiagnosticsTests(unittest.TestCase):
             self.assertFalse(api.execute_mcp_tool('get_task_logs', {'id': '1', 'lines': 20})[1])
             run.assert_called_once_with('--task-log', '1', '--log-lines', '20')
 
-    def test_agpl_source_info_matches_version(self):
+    def test_apache_source_info_matches_version(self):
         text, error = api.execute_mcp_tool('get_source_info', {})
         self.assertFalse(error)
         info = json.loads(text)
-        self.assertEqual(info['license'], 'AGPL-3.0-only')
+        self.assertEqual(info['license'], 'Apache-2.0')
         self.assertIn(api.__version__, info['source'])
         self.assertTrue(info['source'].endswith('-source.zip'))
 

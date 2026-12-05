@@ -43,7 +43,7 @@ C ドライブの既知の `.tmp` / `.temp`、サムネイル、対応ブラウ�
 
 ![実行画面](docs/screenshots/ja-JP.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-v1.3.13 以降は AGPL-3.0-only です。商用利用は可能ですが、再配布と変更版のネットワーク提供には対応ソースの提供義務があります。私的な変更すべてを GitHub に公開する義務ではありません。[ライセンスと依存関係](THIRD_PARTY_NOTICES.md)
+[ライセンスと依存関係](THIRD_PARTY_NOTICES.md)

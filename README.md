@@ -6,7 +6,7 @@
 
 WBSM 源自 **Windows Batch Script Manager**，支持批处理、Python、Node.js、PowerShell 和 EXE 任务。
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
@@ -178,6 +178,6 @@ MCP 提供只读工具 `get_task_logs`（日志查询）和 `get_task_result`（
 - [命令行与自动化](docs/USER_GUIDE.zh-CN.md#命令行cli)
 - [Windows、macOS 和 Linux 源码运行](docs/USER_GUIDE.zh-CN.md#运行方式)
 - [Windows 打包说明](PYINSTALLER.md)
-- [贡献指南](CONTRIBUTING.md) · [AGPL-3.0 许可证](LICENSE) · [版权声明](NOTICE)
+- [贡献指南](CONTRIBUTING.md) · [Apache-2.0 许可证](LICENSE) · [版权声明](NOTICE)
 
-从 v1.3.13 起使用 AGPL-3.0-only。允许商用；再分发和修改版网络部署须履行对应源码提供义务。仅内部修改并不等于必须公开到 GitHub。[许可与依赖说明](THIRD_PARTY_NOTICES.md)。
+[许可与依赖说明](THIRD_PARTY_NOTICES.md)

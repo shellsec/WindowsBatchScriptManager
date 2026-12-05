@@ -6,7 +6,7 @@ Enable browser automation on demand to inspect internal sites and retrieve scree
 
 WBSM stands for **Windows Batch Script Manager** and supports batch, Python, Node.js, PowerShell, and EXE tasks.
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/shellsec/wbsm)](https://github.com/shellsec/wbsm/releases/latest)
 
 [简体中文](README.md) · [English](README.en-US.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
@@ -178,6 +178,6 @@ MCP provides read-only tools `get_task_logs` and `get_task_result`. [Task diagno
 - [CLI and automation](docs/USER_GUIDE.en-US.md#command-line-cli)
 - [Run from source on Windows, macOS, or Linux](docs/USER_GUIDE.en-US.md#how-to-run)
 - [Build the Windows EXE](PYINSTALLER.md)
-- [Contributing](CONTRIBUTING.md) · [AGPL-3.0 license](LICENSE) · [Notices](NOTICE)
+- [Contributing](CONTRIBUTING.md) · [Apache-2.0 license](LICENSE) · [Notices](NOTICE)
 
-AGPL-3.0-only applies from v1.3.13. Commercial use is permitted; distribution and modified network deployments have corresponding-source obligations. [License and dependency notices](THIRD_PARTY_NOTICES.md).
+[License and dependency notices](THIRD_PARTY_NOTICES.md)

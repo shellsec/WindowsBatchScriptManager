@@ -43,7 +43,7 @@ Die C:-Bereinigung entfernt erkannte `.tmp`-/`.temp`-Dateien ohne Altersgrenze, 
 
 ![Bildschirmfoto](docs/screenshots/de-DE.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-Ab v1.3.13 gilt AGPL-3.0-only. Kommerzielle Nutzung ist erlaubt; Weitergabe und geänderte Netzwerkdienste unterliegen Quellcodepflichten. Nicht jede private Änderung muss auf GitHub veröffentlicht werden. [Lizenz und Abhängigkeiten](THIRD_PARTY_NOTICES.md)
+[Lizenz und Abhängigkeiten](THIRD_PARTY_NOTICES.md)

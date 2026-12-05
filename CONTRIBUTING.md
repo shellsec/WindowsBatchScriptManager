@@ -43,4 +43,4 @@
 
 ## Contribution license
 
-Contributions to v1.3.13 and later are accepted under AGPL-3.0-only. Retain third-party notices and identify externally sourced code and its license. Only submit work you have the right to contribute.
+Contributions to WBSM are accepted under Apache-2.0. Retain third-party notices and identify externally sourced code and its license. Only submit work you have the right to contribute.

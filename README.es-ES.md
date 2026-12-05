@@ -43,7 +43,7 @@ La limpieza de C: elimina `.tmp` / `.temp` identificados sin límite de antigüe
 
 ![Captura de pantalla](docs/screenshots/es-ES.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-Desde v1.3.13 se aplica AGPL-3.0-only. Permite uso comercial; la redistribución y los servicios de red modificados tienen obligaciones de proporcionar el código fuente correspondiente. No exige publicar toda modificación privada en GitHub. [Licencia y dependencias](THIRD_PARTY_NOTICES.md)
+[Licencia y dependencias](THIRD_PARTY_NOTICES.md)

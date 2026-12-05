@@ -43,7 +43,7 @@ A limpeza de C: remove `.tmp` / `.temp` identificados sem limite de idade, minia
 
 ![Captura de tela](docs/screenshots/pt-BR.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-Desde v1.3.13: AGPL-3.0-only. Uso comercial é permitido; redistribuição e serviços de rede modificados têm obrigações de fornecer o código-fonte correspondente. Nem toda alteração privada precisa ser publicada no GitHub. [Licença e dependências](THIRD_PARTY_NOTICES.md)
+[Licença e dependências](THIRD_PARTY_NOTICES.md)

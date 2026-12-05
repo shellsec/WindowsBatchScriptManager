@@ -1,18 +1,9 @@
-WindowsBatchScriptManager
+WBSM (Windows Batch Script Manager)
 Copyright 2026 Windows Batch Script Manager Contributors
 
-Starting with v1.3.13, this combined project is distributed under
-GNU Affero General Public License version 3 only (AGPL-3.0-only).
-Copyright holders retain their copyright. This release changes licensing,
-adds MCP task diagnostics, and updates enterprise use-case documentation.
+Licensed under the Apache License, Version 2.0 (Apache-2.0).
+See LICENSE for the license text.
 
-Required historical attribution: earlier code was distributed under MIT
-and Apache-2.0. third_party_licenses/historical/MIT.txt and Apache-2.0.txt preserve those terms and
-notices for incorporated earlier code; they are not alternative licenses
-for this combined release. Previously granted licenses are not revoked.
-
-Third-party components retain their own licenses. See THIRD_PARTY_NOTICES.md
-and third_party_licenses/. OpenSSH is a separate, unmodified installer.
-
-Corresponding source, build instructions and release notices:
-https://github.com/shellsec/wbsm/releases/tag/v1.3.13
+Retained attribution for incorporated code is in third_party_licenses/historical/.
+Third-party components retain their own copyright and license notices.
+See THIRD_PARTY_NOTICES.md and third_party_licenses/.

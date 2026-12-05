@@ -43,7 +43,7 @@ C 드라이브의 식별된 `.tmp` / `.temp`, 썸네일, 지원 브라우저·�
 
 ![실행 화면](docs/screenshots/ko-KR.jpg)
 
-[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [AGPL-3.0](LICENSE) · [NOTICE](NOTICE)
+[API / MCP](docs/USER_GUIDE.en-US.md#remote-api-and-mcp) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE)
 
 
-v1.3.13부터 AGPL-3.0-only를 적용합니다. 상업적 이용은 허용되며 재배포와 수정된 네트워크 서비스에는 해당 소스 제공 의무가 있습니다. 모든 개인 수정 사항을 GitHub에 공개해야 한다는 뜻은 아닙니다.[라이선스 및 의존성](THIRD_PARTY_NOTICES.md)
+[라이선스 및 의존성](THIRD_PARTY_NOTICES.md)

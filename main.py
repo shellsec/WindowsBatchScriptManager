@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 # Modified in v1.3.13: MCP diagnostics and licensing/source notices.
 """
 Windows Batch Script Manager - Windows 批处理脚本管理器
